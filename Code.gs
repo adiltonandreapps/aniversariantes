@@ -1,7 +1,7 @@
 /**
  * ============================================================
  *  ANIVERSARIANTES – mensagens de aniversário para empresas
- *  Google Sheets + Apps Script (Web App)  •  versão 2.0
+ *  Google Sheets + Apps Script (Web App)  •  versão 2.1
  *  Desenvolvido por Adilton Andre
  * ============================================================
  *  Arquivos: Code.gs, Index.html, Estilo.html, Script.html e
@@ -16,7 +16,7 @@
  * ============================================================
  */
 
-const VERSAO = '2.0';
+const VERSAO = '2.1';
 const ABA = { FUNC: 'Funcionarios', CFG: 'Config', MSG: 'Mensagens', LOG: 'Log', USR: 'Usuarios' };
 const CAB_FUNC = ['ID', 'Nome', 'Apelido', 'Nascimento', 'Cargo', 'Setor', 'WhatsApp',
   'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini'];
@@ -25,7 +25,7 @@ const CAB_USR = ['Usuario', 'Nome', 'Perfil', 'Ativo', 'Hash', 'Salt', 'CriadoEm
 const SENSIVEIS = ['API_TOKEN', 'API_CLIENT_TOKEN'];
 const CHAVES_EMPRESA = ['INSTITUICAO', 'EMPRESA_CNPJ', 'EMPRESA_ENDERECO', 'EMPRESA_CIDADE', 'EMPRESA_TELEFONE',
   'EMPRESA_EMAIL', 'EMPRESA_SITE', 'EMPRESA_INSTAGRAM', 'COR_PRIMARIA', 'COR_DESTAQUE'];
-const CHAVES_INTERNAS = ['MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
+const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
 const SESSAO_SEG = 21600; // 6 horas (máximo do CacheService)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -60,7 +60,8 @@ const CONFIG_PADRAO = [
   ['PASTA_RAIZ_ID', '', '(automático)'],
   ['PASTA_FOTOS_ID', '', '(automático)'],
   ['PASTA_CARTOES_ID', '', '(automático)'],
-  ['PLANILHA_ID', '', '(automático) usado para detectar cópias da planilha']
+  ['PLANILHA_ID', '', '(automático) usado para detectar cópias da planilha'],
+  ['VERSAO_ESTRUTURA', '', '(automático)']
 ];
 
 const MSG_PADRAO = [
@@ -108,7 +109,7 @@ function estruturaPlanilha_() {
   const f = aba_(ABA.FUNC, CAB_FUNC);
   f.getRange('G:G').setNumberFormat('@');
   f.getRange('D:D').setNumberFormat('dd/mm/yyyy');
-  try { f.hideColumns(13); } catch (e) { }
+  formatarAbaFuncionarios_(f);
 
   const c = aba_(ABA.CFG, ['Chave', 'Valor', 'Descrição']);
   const existentes = c.getLastRow() > 1 ? c.getRange(2, 1, c.getLastRow() - 1, 1).getValues().flat() : [];
@@ -129,6 +130,12 @@ function estruturaPlanilha_() {
     ['MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID'].forEach(k => setConfig_(k, ''));
   }
   setConfig_('PLANILHA_ID', s.getId());
+  setConfig_('VERSAO_ESTRUTURA', VERSAO);
+}
+
+/** Atualiza a planilha automaticamente quando sai uma versão nova do código. */
+function atualizarSeNecessario_() {
+  try { if (getConfig_().VERSAO_ESTRUTURA !== VERSAO) estruturaPlanilha_(); } catch (e) { }
 }
 
 /** Garante as pastas no Drive e o modelo do cartão. */
@@ -165,6 +172,45 @@ function aba_(nome, cab) {
     sh.setFrozenRows(1);
   }
   return sh;
+}
+
+/** Deixa a aba de colaboradores fácil de preencher direto na planilha. */
+function formatarAbaFuncionarios_(f) {
+  const notas = [
+    'Gerado automaticamente. Não altere.',
+    'Nome completo do colaborador. OBRIGATÓRIO.',
+    'Como a pessoa é chamada (ex.: Zé, Dona Maria). Opcional: usado nas mensagens.',
+    'Data de nascimento no formato dd/mm/aaaa. OBRIGATÓRIO.',
+    'Cargo (ex.: Assessor Parlamentar).',
+    'Setor / departamento.',
+    'WhatsApp com DDD (ex.: 69 99999-1234). Necessário para enviar no WhatsApp.',
+    'Usuário do Instagram (ex.: @maria.silva). Opcional.',
+    'Usuário ou link do perfil do Facebook. Opcional.',
+    'Preenchido pelo app ao enviar a foto. Também aceita o link de uma imagem do Google Drive.',
+    'Opcional: mensagem só para esta pessoa (substitui a mensagem padrão).',
+    'SIM = recebe mensagens / NAO = desativado (ex.: saiu da empresa).',
+    'Miniatura da foto (uso interno do app).'
+  ];
+  f.getRange(1, 1, 1, notas.length).setNotes([notas]);
+  const larguras = [90, 260, 120, 110, 170, 150, 140, 140, 140, 110, 260, 70, 60];
+  larguras.forEach((w, i) => f.setColumnWidth(i + 1, w));
+  f.getRange(2, 1, f.getMaxRows() - 1, 1).setFontColor('#9AA5BC');
+
+  const regraAtivo = SpreadsheetApp.newDataValidation().requireValueInList(['SIM', 'NAO'], true)
+    .setAllowInvalid(false).setHelpText('Escolha SIM ou NAO').build();
+  f.getRange(2, 12, f.getMaxRows() - 1, 1).setDataValidation(regraAtivo);
+  const regraData = SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(true)
+    .setHelpText('Digite a data no formato dd/mm/aaaa').build();
+  f.getRange(2, 4, f.getMaxRows() - 1, 1).setDataValidation(regraData);
+
+  const area = f.getRange(2, 1, f.getMaxRows() - 1, CAB_FUNC.length);
+  const regras = f.getConditionalFormatRules().filter(r => !r.getRanges().some(g => g.getA1Notation() === area.getA1Notation()));
+  regras.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$L2="NAO"')
+    .setFontColor('#9AA5BC').setBackground('#F3F4F6').setRanges([area]).build());
+  regras.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($B2<>"",$D2="")')
+    .setBackground('#FDECEC').setRanges([f.getRange(2, 4, f.getMaxRows() - 1, 1)]).build());
+  f.setConditionalFormatRules(regras);
+  try { f.hideColumns(13); } catch (e) { }
 }
 
 function existe_(id) {
@@ -305,7 +351,9 @@ function lerFuncionarios_() {
   const sh = ss_().getSheetByName(ABA.FUNC);
   const n = sh.getLastRow();
   if (n < 2) return [];
-  return sh.getRange(2, 1, n - 1, CAB_FUNC.length).getValues().map((r, i) => {
+  const valores = sh.getRange(2, 1, n - 1, CAB_FUNC.length).getValues();
+  completarLinhas_(sh, valores);
+  return valores.map((r, i) => {
     const d = parseData_(r[3]);
     return {
       linha: i + 2,
@@ -328,6 +376,50 @@ function lerFuncionarios_() {
   }).filter(f => f.id && f.nome);
 }
 
+/**
+ * Linhas digitadas direto na planilha (só nome e data, por exemplo) ficam sem ID.
+ * Aqui geramos o ID e marcamos "SIM" em Ativo, para o app reconhecer a pessoa.
+ */
+function completarLinhas_(sh, valores) {
+  const base = Date.now();
+  valores.forEach((r, i) => {
+    if (!String(r[1]).trim()) return;
+    let mudou = false;
+    if (!String(r[0]).trim()) { r[0] = 'F' + (base + i).toString(36); mudou = true; }
+    if (!String(r[11]).trim()) { r[11] = 'SIM'; mudou = true; }
+    if (mudou) {
+      sh.getRange(i + 2, 1).setValue(r[0]);
+      sh.getRange(i + 2, 12).setValue(r[11]);
+    }
+  });
+}
+
+/** Gatilho simples: ao digitar um nome na aba Funcionarios, já cria o ID e marca Ativo. */
+function onEdit(e) {
+  try {
+    const sh = e.range.getSheet();
+    if (sh.getName() !== ABA.FUNC || e.range.getRow() < 2) return;
+    const ini = e.range.getRow(), qtd = e.range.getNumRows();
+    const vals = sh.getRange(ini, 1, qtd, CAB_FUNC.length).getValues();
+    const base = Date.now();
+    vals.forEach((r, i) => {
+      if (!String(r[1]).trim()) return;
+      if (!String(r[0]).trim()) sh.getRange(ini + i, 1).setValue('F' + (base + i).toString(36));
+      if (!String(r[11]).trim()) sh.getRange(ini + i, 12).setValue('SIM');
+    });
+  } catch (err) { }
+}
+
+/** O que falta no cadastro (para o app destacar e ajudar a completar). */
+function pendencias_(f) {
+  const p = [];
+  if (!f.fotoId) p.push('foto');
+  if (!normalizarFone_(f.whatsapp)) p.push('WhatsApp');
+  if (!f.cargo && !f.setor) p.push('cargo/setor');
+  if (!f.dia) p.push('nascimento');
+  return p;
+}
+
 function buscarFunc_(id) {
   const f = lerFuncionarios_().find(x => x.id === String(id));
   if (!f) throw new Error('Colaborador não encontrado.');
@@ -339,7 +431,7 @@ function resumo_(f) {
     id: f.id, nome: f.nome, apelido: f.apelido, nascimento: f.nascimento, diaMes: f.diaMes,
     cargo: f.cargo, setor: f.setor, whatsapp: f.whatsapp, whatsappNorm: normalizarFone_(f.whatsapp),
     instagram: f.instagram, facebook: f.facebook, temFoto: !!f.fotoId, fotoMini: f.fotoMini,
-    msgCustom: f.msgCustom, ativo: f.ativo
+    msgCustom: f.msgCustom, ativo: f.ativo, pendencias: pendencias_(f)
   };
 }
 
@@ -923,6 +1015,7 @@ function api_excluirUsuario(token, usuario) {
 
 function api_inicio(token) {
   const eu = auth_(token);
+  atualizarSeNecessario_();
   const cfg = getConfig_();
   const log = logHoje_();
   const modelos = lerMensagens_();
@@ -1025,6 +1118,13 @@ function api_salvarFoto(token, id, fotoDataUrl, fotoMini) {
   ss_().getSheetByName(ABA.FUNC).getRange(f.linha, 10).setValue(novo);
   ss_().getSheetByName(ABA.FUNC).getRange(f.linha, 13).setValue(fotoMini || '');
   return { ok: true };
+}
+
+function api_alternarAtivo(token, id, ativo) {
+  auth_(token);
+  const f = buscarFunc_(id);
+  ss_().getSheetByName(ABA.FUNC).getRange(f.linha, 12).setValue(ativo ? 'SIM' : 'NAO');
+  return { ok: true, ativo: !!ativo };
 }
 
 function api_excluirFuncionario(token, id) {

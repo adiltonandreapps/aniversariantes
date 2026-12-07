@@ -38,18 +38,97 @@ function avatar(f, cls) {
   return '<div class="avatar ' + (cls || '') + '">' + (f.fotoMini ? '<img src="' + f.fotoMini + '" alt="">' : esc(iniciais(f.nome))) + '</div>';
 }
 
+/**
+ * Mensagens na tela. tipo: 'ok' (sucesso), 'erro', 'aviso' ou vazio (informação).
+ * acao opcional: { rotulo, fn } mostra um botão dentro da mensagem.
+ */
 function toast(texto, tipo, acao) {
+  const cfg = {
+    ok: ['fa-circle-check', 'Tudo certo!'], erro: ['fa-circle-xmark', 'Ops, algo deu errado'],
+    aviso: ['fa-triangle-exclamation', 'Atenção'], '': ['fa-circle-info', '']
+  }[tipo || ''] || ['fa-circle-info', ''];
   const t = document.createElement('div');
   t.className = 'toast ' + (tipo || '');
-  t.innerHTML = '<span>' + esc(texto) + '</span>';
+  t.setAttribute('role', tipo === 'erro' ? 'alert' : 'status');
+  t.innerHTML = '<i class="fa-solid ' + cfg[0] + ' t-ic"></i><div class="t-corpo">' + (cfg[1] ? '<b>' + cfg[1] + '</b>' : '') + esc(texto) + '</div>';
   if (acao) {
     const b = document.createElement('button');
     b.textContent = acao.rotulo;
     b.onclick = () => { acao.fn(); t.remove(); };
     t.appendChild(b);
   }
+  const x = document.createElement('button');
+  x.className = 't-x'; x.innerHTML = '&times;'; x.title = 'Fechar'; x.onclick = () => t.remove();
+  t.appendChild(x);
   $('#toasts').appendChild(t);
-  setTimeout(() => t.remove(), acao ? 12000 : 5000);
+  setTimeout(() => t.remove(), acao ? 12000 : tipo === 'erro' ? 9000 : 5000);
+}
+
+/** Caixa de confirmação bonita (no lugar do confirm() do navegador). Retorna Promise<boolean>. */
+function confirmar(titulo, texto, botao, perigo) {
+  return new Promise(ok => {
+    $('#cTitulo').textContent = titulo;
+    $('#cTexto').textContent = texto;
+    $('#cSim').textContent = botao || 'Confirmar';
+    $('#cSim').className = 'btn ' + (perigo ? 'btn-perigo-forte' : 'btn-prim');
+    $('#cIcone').className = 'confirmar-icone' + (perigo ? ' perigo' : '');
+    $('#cIcone').innerHTML = '<i class="fa-solid ' + (perigo ? 'fa-triangle-exclamation' : 'fa-circle-question') + '"></i>';
+    $('#confirmar').hidden = false;
+    const fim = v => { $('#confirmar').hidden = true; ok(v); };
+    $('#cSim').onclick = () => fim(true);
+    $('#cNao').onclick = () => fim(false);
+  });
+}
+
+/** Caixa de dica no topo de cada tela. Pode ser fechada (lembra no aparelho). */
+function dica(alvo, chave, html) {
+  const el = $(alvo);
+  if (!el) return;
+  let fechada = false;
+  try { fechada = localStorage.getItem('dica_' + chave) === '1'; } catch (e) { }
+  if (fechada) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="ajuda"><button class="fechar" title="Fechar dica">&times;</button><i class="fa-solid fa-lightbulb"></i>' + html + '</div>';
+  el.querySelector('.fechar').onclick = () => { el.innerHTML = ''; try { localStorage.setItem('dica_' + chave, '1'); } catch (e) { } };
+}
+
+/**
+ * Componente de foto: área grande clicável, arrastar e soltar, câmera e arquivo.
+ * aoMudar({ foto, mini, remover })
+ */
+function fotoUploader(raiz, urlInicial, aoMudar) {
+  raiz.innerHTML = '<div class="foto-grande">' +
+    '<div class="foto-area" tabindex="0" title="Clique ou arraste uma foto aqui"><i class="fa-solid fa-camera"></i>Clique ou arraste a foto aqui</div>' +
+    '<div class="foto-botoes">' +
+    (MOVEL ? '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-camera"></i> Tirar foto<input type="file" accept="image/*" capture="user" hidden data-cam></label>' : '') +
+    '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-image"></i> Escolher arquivo<input type="file" accept="image/*" hidden data-arq></label>' +
+    '<button type="button" class="btn btn-perigo btn-peq" data-rem><i class="fa-solid fa-trash"></i> Remover</button></div>' +
+    '<div class="campo-dica">Use uma foto de rosto, com boa luz. Ela é ajustada automaticamente.</div></div>';
+  const area = raiz.querySelector('.foto-area');
+  const mostrar = u => {
+    area.style.backgroundImage = u ? 'url(' + u + ')' : '';
+    area.classList.toggle('com-foto', !!u);
+    area.innerHTML = u ? '' : '<i class="fa-solid fa-camera"></i>Clique ou arraste a foto aqui';
+    raiz.querySelector('[data-rem]').hidden = !u;
+  };
+  mostrar(urlInicial);
+  const usar = async arq => {
+    if (!arq || !/^image\//.test(arq.type)) return toast('Esse arquivo não é uma imagem. Use JPG ou PNG.', 'erro');
+    try {
+      area.innerHTML = '<div class="spin"></div>';
+      const foto = await redimensionar(arq, 900), mini = await miniatura(arq, 120);
+      mostrar(foto);
+      aoMudar({ foto: foto, mini: mini, remover: false });
+      toast('Foto carregada. Não esqueça de salvar.', '');
+    } catch (e) { mostrar(urlInicial); toast('Não foi possível ler essa imagem. Tente outra foto (JPG ou PNG).', 'erro'); }
+  };
+  raiz.querySelectorAll('input[type=file]').forEach(i => i.onchange = e => { usar(e.target.files[0]); e.target.value = ''; });
+  area.onclick = () => raiz.querySelector('[data-arq]').click();
+  area.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); area.click(); } };
+  ['dragenter', 'dragover'].forEach(ev => area.addEventListener(ev, e => { e.preventDefault(); area.classList.add('arrastando'); }));
+  ['dragleave', 'drop'].forEach(ev => area.addEventListener(ev, e => { e.preventDefault(); area.classList.remove('arrastando'); }));
+  area.addEventListener('drop', e => usar(e.dataTransfer.files[0]));
+  raiz.querySelector('[data-rem]').onclick = () => { mostrar(''); aoMudar({ foto: null, mini: null, remover: true }); };
+  return { mostrar: mostrar };
 }
 
 async function ocupado(btn, fn) {
@@ -313,6 +392,9 @@ function chip(rotulo, st) {
 function chips(ev) { ev = ev || {}; return chip('WhatsApp', ev.WHATSAPP) + chip('Grupo', ev.GRUPO) + chip('Instagram', ev.INSTAGRAM) + chip('Facebook', ev.FACEBOOK); }
 
 function renderHoje() {
+  dica('#dicaHoje', 'hoje', '<b>Aniversariantes de hoje.</b> O cartão com a foto é gerado automaticamente. ' +
+    'Revise a mensagem (pode editar o texto antes de enviar) e toque em <b>WhatsApp</b>, <b>Grupo</b>, <b>Instagram</b> ou <b>Facebook</b>. ' +
+    'Cada envio fica marcado com ✔ para ninguém mandar duas vezes.');
   const box = $('#listaHoje');
   if (!DADOS.hoje.length) {
     const prox = DADOS.proximos[0];
@@ -455,6 +537,7 @@ async function acao(id, tipo, btn, el) {
 
 /* ================== PRÓXIMOS ================== */
 function renderProximos() {
+  dica('#dicaProximos', 'proximos', 'Quem faz aniversário nos próximos 30 dias. Aproveite para conferir se essas pessoas já têm <b>foto</b> e <b>WhatsApp</b> cadastrados (tela Equipe).');
   const l = DADOS.proximos;
   $('#listaProximos').innerHTML = l.length ? l.map(f =>
     '<div class="linha">' + avatar(f) + '<div class="info"><b>' + esc(f.nome) + '</b><small>' +
@@ -464,79 +547,206 @@ function renderProximos() {
 }
 
 /* ================== EQUIPE ================== */
+let FILTRO = 'todos';
+document.querySelectorAll('#filtros button').forEach(b => b.onclick = () => {
+  FILTRO = b.dataset.f;
+  document.querySelectorAll('#filtros button').forEach(x => x.classList.toggle('on', x === b));
+  renderEquipe();
+});
+
 async function carregarEquipe() {
-  $('#listaEquipe').innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
+  dica('#dicaEquipe', 'equipe', '<b>Como usar esta tela:</b><ul>' +
+    '<li><b>Novo colaborador</b>: cadastra uma pessoa com foto. Só nome e data de nascimento são obrigatórios.</li>' +
+    '<li>Toque em uma pessoa para <b>alterar</b> os dados ou a foto.</li>' +
+    '<li>Use o <b>interruptor</b> à direita para <b>ativar/desativar</b> (quem está desativado não recebe mensagens, mas continua salvo).</li>' +
+    '<li><b>Completar cadastros</b> mostra, uma a uma, as pessoas que ainda estão sem foto, WhatsApp ou cargo.</li></ul>');
+  $('#listaEquipe').innerHTML = '<div class="carregando"><div class="spin"></div>Carregando colaboradores…</div>';
   try { EQUIPE = await run('api_listarFuncionarios'); renderEquipe(); }
-  catch (e) { $('#listaEquipe').innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
+  catch (e) { $('#listaEquipe').innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>'; }
+}
+
+function filtrar(f) {
+  if (FILTRO === 'ativos') return f.ativo;
+  if (FILTRO === 'inativos') return !f.ativo;
+  if (FILTRO === 'incompletos') return f.ativo && f.pendencias.length;
+  if (FILTRO === 'semfoto') return f.ativo && !f.temFoto;
+  return true;
 }
 
 function renderEquipe() {
+  const ativos = EQUIPE.filter(f => f.ativo);
+  const incompletos = ativos.filter(f => f.pendencias.length);
+  const cont = { todos: EQUIPE.length, ativos: ativos.length, inativos: EQUIPE.length - ativos.length, incompletos: incompletos.length, semfoto: ativos.filter(f => !f.temFoto).length };
+  document.querySelectorAll('#filtros button').forEach(b => {
+    b.innerHTML = b.textContent.replace(/\s*\d+$/, '') + '<span class="n">' + cont[b.dataset.f] + '</span>';
+  });
+  $('#resumoEquipe').innerHTML = incompletos.length
+    ? '<div class="completar"><span><i class="fa-solid fa-clipboard-list"></i> <b>' + incompletos.length + '</b> cadastro(s) incompleto(s). Complete para os cartões e envios saírem certinhos.</span>' +
+      '<button class="btn btn-prim btn-peq" id="btnCompletar"><i class="fa-solid fa-wand-magic-sparkles"></i> Completar cadastros</button></div>'
+    : (EQUIPE.length ? '<div class="completar" style="background:#E7F8EE;border-color:#BCE8CF;color:#11793F"><span><i class="fa-solid fa-circle-check"></i> Todos os cadastros ativos estão completos!</span></div>' : '');
+  if ($('#btnCompletar')) $('#btnCompletar').onclick = () => assistenteCompletar(incompletos.map(f => f.id));
+
   const q = normalizar($('#busca').value);
-  const l = EQUIPE.filter(f => !q || normalizar([f.nome, f.cargo, f.setor, f.apelido].join(' ')).includes(q));
-  const semFoto = EQUIPE.filter(f => f.ativo && !f.temFoto).length;
-  $('#listaEquipe').innerHTML = (EQUIPE.length ? '<p class="sub">' + EQUIPE.length + ' colaborador(es)' + (semFoto ? ' · <b>' + semFoto + ' sem foto</b>' : '') + '</p>' : '') +
-    (l.length ? l.map(f =>
-      '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '">' + avatar(f) +
-      '<div class="info"><b>' + esc(f.nome) + '</b><small>' +
-      esc(f.diaMes || 'sem data') + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + (f.ativo ? '' : ' · inativo') + (f.temFoto ? '' : ' · <i class="fa-solid fa-camera"></i> sem foto') + '</small></div>' +
-      '<div style="display:flex;gap:6px;color:#9AA5BC">' + (f.whatsappNorm ? '<i class="fa-brands fa-whatsapp"></i>' : '') +
-      (f.instagram ? '<i class="fa-brands fa-instagram"></i>' : '') + (f.facebook ? '<i class="fa-brands fa-facebook"></i>' : '') + '</div></div>').join('')
-      : '<div class="vazio"><i class="fa-solid fa-users"></i>Nenhum colaborador encontrado.</div>');
-  $('#listaEquipe').querySelectorAll('.linha').forEach(el => el.onclick = () => editarFuncionario(EQUIPE.find(f => f.id === el.dataset.id)));
+  const l = EQUIPE.filter(filtrar).filter(f => !q || normalizar([f.nome, f.cargo, f.setor, f.apelido].join(' ')).includes(q));
+  if (!EQUIPE.length) {
+    $('#listaEquipe').innerHTML = '<div class="vazio"><i class="fa-solid fa-users"></i><b>Nenhum colaborador cadastrado ainda.</b><br>Clique em <b>Novo colaborador</b> para começar.</div>';
+    return;
+  }
+  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data' };
+  $('#listaEquipe').innerHTML = l.length ? l.map(f =>
+    '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '" title="Clique para alterar">' + avatar(f) +
+    '<div class="info"><b>' + esc(f.nome) + '</b><small>🎂 ' + esc(f.diaMes || 'sem data') + (f.cargo || f.setor ? ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) : '') + '</small>' +
+    (f.ativo && f.pendencias.length ? '<div>' + f.pendencias.map(p => '<span class="pend">' + (nomesPend[p] || p) + '</span>').join('') + '</div>' : '') +
+    (f.ativo ? '' : '<div><span class="pend" style="background:#EEE;color:#777">desativado</span></div>') + '</div>' +
+    '<div><label class="sw" title="' + (f.ativo ? 'Ativo: clique para desativar' : 'Desativado: clique para ativar') + '"><input type="checkbox" data-sw="' + esc(f.id) + '"' + (f.ativo ? ' checked' : '') + '><span></span></label>' +
+    '<div class="sw-rot">' + (f.ativo ? 'Ativo' : 'Inativo') + '</div></div></div>').join('')
+    : '<div class="vazio"><i class="fa-solid fa-filter"></i>Ninguém encontrado com esse filtro ou busca.</div>';
+
+  $('#listaEquipe').querySelectorAll('.linha').forEach(el => el.onclick = e => {
+    if (e.target.closest('.sw')) return;
+    editarFuncionario(EQUIPE.find(f => f.id === el.dataset.id));
+  });
+  $('#listaEquipe').querySelectorAll('[data-sw]').forEach(sw => sw.onchange = () => alternarAtivo(sw.dataset.sw, sw.checked, sw));
+}
+
+async function alternarAtivo(id, ativo, sw) {
+  const f = EQUIPE.find(x => x.id === id);
+  if (!ativo) {
+    const ok = await confirmar('Desativar ' + f.nome + '?', 'A pessoa deixa de receber mensagens de aniversário, mas o cadastro e a foto continuam salvos. Você pode ativar de novo quando quiser.', 'Desativar', true);
+    if (!ok) { sw.checked = true; return; }
+  }
+  sw.disabled = true;
+  try {
+    await run('api_alternarAtivo', id, ativo);
+    f.ativo = ativo;
+    toast(f.nome + (ativo ? ' foi ativado(a) e voltará a receber mensagens.' : ' foi desativado(a).'), 'ok');
+    renderEquipe(); recarregarDados();
+  } catch (e) { sw.checked = !ativo; toast(msgErro(e), 'erro'); }
+  finally { sw.disabled = false; }
+}
+
+/** Formulário de colaborador (novo ou alteração). */
+function formColaborador(f) {
+  const campo = (id, rot, val, extra) => {
+    extra = extra || {};
+    return '<div><label for="' + id + '">' + rot + (extra.obrig ? ' <span class="obrig">*</span>' : '') + '</label>' +
+      '<input id="' + id + '" type="' + (extra.tipo || 'text') + '" value="' + esc(val) + '" placeholder="' + esc(extra.ph || '') + '"' + (extra.attr || '') + '>' +
+      (extra.dica ? '<div class="campo-dica">' + extra.dica + '</div>' : '') + '</div>';
+  };
+  return '<div id="fFotoBox"></div>' +
+    '<h4 class="sec">Dados pessoais</h4>' +
+    campo('fNome', 'Nome completo', f.nome, { obrig: true, ph: 'Ex.: Maria Aparecida da Silva' }) +
+    '<div class="grade2">' + campo('fApelido', 'Como é chamado(a)', f.apelido, { ph: 'Ex.: Cida', dica: 'Usado no "Parabéns, ___!". Se vazio, usa o primeiro nome.' }) +
+    campo('fNasc', 'Data de nascimento', f.nascimento, { obrig: true, tipo: 'date', dica: 'Dia, mês e ano.' }) + '</div>' +
+    '<div class="grade2">' + campo('fCargo', 'Cargo', f.cargo, { ph: 'Ex.: Assessor Parlamentar', dica: 'Aparece no cartão.' }) +
+    campo('fSetor', 'Setor', f.setor, { ph: 'Ex.: Recursos Humanos' }) + '</div>' +
+    '<h4 class="sec">Contatos para enviar a mensagem</h4>' +
+    campo('fWhats', '<i class="fa-brands fa-whatsapp"></i> WhatsApp', f.whatsapp, { tipo: 'tel', ph: '69 99999-1234', attr: ' inputmode="tel"', dica: 'Com DDD. Necessário para enviar no WhatsApp da pessoa.' }) +
+    '<div class="grade2">' + campo('fInsta', '<i class="fa-brands fa-instagram"></i> Instagram', f.instagram, { ph: '@usuario', dica: 'Opcional. Pode colar o link do perfil.' }) +
+    campo('fFace', '<i class="fa-brands fa-facebook"></i> Facebook', f.facebook, { ph: 'usuario ou link', dica: 'Opcional. Pode colar o link do perfil.' }) + '</div>' +
+    '<h4 class="sec">Opções</h4>' +
+    '<label for="fMsg">Mensagem personalizada</label><textarea id="fMsg" placeholder="Opcional. Se preencher, esta pessoa recebe ESTA mensagem no lugar da padrão. Pode usar {primeiro_nome}, {cargo}…">' + esc(f.msgCustom) + '</textarea>' +
+    '<div class="switch-linha"><span><b>Ativo</b><br><small class="sub">Desative quando a pessoa sair da empresa.</small></span>' +
+    '<label class="sw"><input type="checkbox" id="fAtivo"' + (f.ativo !== false ? ' checked' : '') + '><span></span></label></div>';
+}
+
+function lerFormColaborador(f) {
+  return {
+    id: f.id || '', nome: $('#fNome').value.trim(), apelido: $('#fApelido').value, nascimento: $('#fNasc').value,
+    cargo: $('#fCargo').value, setor: $('#fSetor').value, whatsapp: $('#fWhats').value,
+    instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked
+  };
+}
+
+/** Confere o formulário e marca os campos com problema. Retorna true se está tudo certo. */
+function validarForm(d) {
+  document.querySelectorAll('#modalCorpo .erro-campo').forEach(e => e.remove());
+  document.querySelectorAll('#modalCorpo .invalido').forEach(e => e.classList.remove('invalido'));
+  const erros = [];
+  const marcar = (id, msg) => { const el = $('#' + id); el.classList.add('invalido'); el.insertAdjacentHTML('afterend', '<div class="erro-campo">' + msg + '</div>'); erros.push(msg); };
+  if (!d.nome) marcar('fNome', 'Informe o nome completo.');
+  if (!d.nascimento) marcar('fNasc', 'Informe a data de nascimento.');
+  else if (new Date(d.nascimento) > new Date()) marcar('fNasc', 'A data não pode ser no futuro.');
+  const dig = d.whatsapp.replace(/\D/g, '');
+  if (dig && (dig.length < 10 || dig.length > 13)) marcar('fWhats', 'Número incompleto. Use DDD + número (ex.: 69 99999-1234).');
+  if (erros.length) { toast('Confira os campos marcados em vermelho.', 'aviso'); const p = document.querySelector('#modalCorpo .invalido'); if (p) p.focus(); }
+  return !erros.length;
 }
 
 function editarFuncionario(f) {
+  const novo = !f;
   f = f || { ativo: true };
-  let novaFoto = null, novaMini = null, removerFoto = false;
-  abrirModal(f.id ? 'Editar colaborador' : 'Novo colaborador',
-    '<div class="foto-edit"><div class="prev" id="fPrev" style="' + (f.fotoMini ? 'background-image:url(' + f.fotoMini + ')' : '') + '">' + (f.fotoMini ? '' : '<i class="fa-solid fa-user"></i>') + '</div><div>' +
-    '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-camera"></i> Escolher / tirar foto<input type="file" id="fFoto" accept="image/*" hidden></label> ' +
-    '<button class="btn btn-perigo btn-peq" id="fSemFoto" type="button">Remover</button>' +
-    '<p class="sub">Foto de rosto, de preferência quadrada.</p></div></div>' +
-    '<label>Nome completo *</label><input id="fNome" value="' + esc(f.nome) + '">' +
-    '<div class="grade2"><div><label>Como é chamado(a)</label><input id="fApelido" placeholder="Ex.: Zé, Dona Maria" value="' + esc(f.apelido) + '"></div>' +
-    '<div><label>Data de nascimento *</label><input type="date" id="fNasc" value="' + esc(f.nascimento) + '"></div></div>' +
-    '<div class="grade2"><div><label>Cargo</label><input id="fCargo" value="' + esc(f.cargo) + '"></div>' +
-    '<div><label>Setor</label><input id="fSetor" value="' + esc(f.setor) + '"></div></div>' +
-    '<label><i class="fa-brands fa-whatsapp"></i> WhatsApp (DDD + número)</label><input id="fWhats" inputmode="tel" placeholder="69 99999-9999" value="' + esc(f.whatsapp) + '">' +
-    '<div class="grade2"><div><label><i class="fa-brands fa-instagram"></i> Instagram</label><input id="fInsta" placeholder="@usuario" value="' + esc(f.instagram) + '"></div>' +
-    '<div><label><i class="fa-brands fa-facebook"></i> Facebook</label><input id="fFace" placeholder="usuario ou link do perfil" value="' + esc(f.facebook) + '"></div></div>' +
-    '<label>Mensagem personalizada (opcional)</label><textarea id="fMsg" placeholder="Se preencher, substitui a mensagem pessoal padrão para esta pessoa. Pode usar {primeiro_nome}, {cargo}…">' + esc(f.msgCustom) + '</textarea>' +
-    '<div class="switch-linha"><span>Ativo (recebe mensagens)</span><input type="checkbox" id="fAtivo" style="width:auto"' + (f.ativo ? ' checked' : '') + '></div>' +
-    '<div style="display:flex;gap:8px;margin-top:14px">' +
-    (f.id ? '<button class="btn btn-perigo" id="fExcluir"><i class="fa-solid fa-trash"></i></button>' : '') +
-    '<button class="btn btn-prim" id="fSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> Salvar</button></div>');
+  let foto = { foto: null, mini: null, remover: false };
+  abrirModal(novo ? 'Novo colaborador' : 'Alterar dados',
+    (novo ? '<p class="dica">Preencha o que tiver agora. Só <b>nome</b> e <b>data de nascimento</b> são obrigatórios; o resto você completa depois.</p>' : '') +
+    formColaborador(f) +
+    '<div style="display:flex;gap:8px;margin-top:16px">' +
+    (novo ? '' : '<button class="btn btn-perigo" id="fExcluir" title="Excluir"><i class="fa-solid fa-trash"></i></button>') +
+    '<button class="btn btn-sec" id="fCancelar">Cancelar</button>' +
+    '<button class="btn btn-prim" id="fSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> ' + (novo ? 'Cadastrar' : 'Salvar alterações') + '</button></div>');
 
-  const prev = $('#fPrev');
-  const mostrarPrev = url => { prev.style.backgroundImage = url ? 'url(' + url + ')' : ''; prev.innerHTML = url ? '' : '<i class="fa-solid fa-user"></i>'; };
-  if (f.id && f.temFoto && !f.fotoMini) run('api_foto', f.id).then(u => { if (!novaFoto && !removerFoto) mostrarPrev(u); }).catch(() => { });
+  const up = fotoUploader($('#fFotoBox'), f.fotoMini || '', v => foto = v);
+  if (f.id && f.temFoto) run('api_foto', f.id).then(u => { if (u && !foto.foto && !foto.remover) up.mostrar(u); }).catch(() => { });
+  setTimeout(() => (novo ? $('#fNome') : null) && $('#fNome').focus(), 80);
+  $('#fCancelar').onclick = fecharModal;
 
-  $('#fFoto').onchange = async e => {
-    const arq = e.target.files[0];
-    if (!arq) return;
-    try { novaFoto = await redimensionar(arq, 900); novaMini = await miniatura(arq, 120); removerFoto = false; mostrarPrev(novaFoto); }
-    catch (er) { toast('Não foi possível ler essa imagem.', 'erro'); }
-  };
-  $('#fSemFoto').onclick = () => { novaFoto = null; novaMini = null; removerFoto = true; mostrarPrev(null); };
-
-  $('#fSalvar').onclick = e => ocupado(e.currentTarget, async () => {
-    const d = {
-      id: f.id || '', nome: $('#fNome').value, apelido: $('#fApelido').value, nascimento: $('#fNasc').value,
-      cargo: $('#fCargo').value, setor: $('#fSetor').value, whatsapp: $('#fWhats').value,
-      instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked
-    };
-    try {
-      await run('api_salvarFuncionario', d, novaFoto, novaMini, removerFoto);
-      toast('Salvo ✅', 'ok'); fecharModal(); carregarEquipe(); recarregarDados();
-    } catch (er) { toast(msgErro(er), 'erro'); }
-  });
-  if (f.id) $('#fExcluir').onclick = e => {
-    if (!confirm('Excluir ' + f.nome + ' da lista? Esta ação não pode ser desfeita.')) return;
+  $('#fSalvar').onclick = e => {
+    const d = lerFormColaborador(f);
+    if (!validarForm(d)) return;
     ocupado(e.currentTarget, async () => {
-      try { await run('api_excluirFuncionario', f.id); toast('Excluído.', 'ok'); fecharModal(); carregarEquipe(); recarregarDados(); }
+      try {
+        await run('api_salvarFuncionario', d, foto.foto, foto.mini, foto.remover);
+        toast(novo ? d.nome + ' foi cadastrado(a)!' : 'Alterações de ' + d.nome + ' salvas.', 'ok');
+        fecharModal(); carregarEquipe(); recarregarDados();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+  if (!novo) $('#fExcluir').onclick = async e => {
+    const ok = await confirmar('Excluir ' + f.nome + '?', 'O cadastro será apagado de vez. Se a pessoa só saiu da empresa, prefira DESATIVAR (o histórico continua).', 'Excluir de vez', true);
+    if (!ok) return;
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_excluirFuncionario', f.id); toast(f.nome + ' foi excluído(a).', 'ok'); fecharModal(); carregarEquipe(); recarregarDados(); }
       catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
+}
+
+/** Assistente: passa por cada cadastro incompleto, um de cada vez. */
+function assistenteCompletar(ids) {
+  let i = 0, salvos = 0;
+  const passo = () => {
+    if (i >= ids.length) {
+      fecharModal();
+      toast(salvos ? salvos + ' cadastro(s) atualizado(s). Muito bem!' : 'Nenhuma alteração feita.', salvos ? 'ok' : '');
+      carregarEquipe(); recarregarDados();
+      return;
+    }
+    const f = EQUIPE.find(x => x.id === ids[i]);
+    let foto = { foto: null, mini: null, remover: false };
+    abrirModal('Completar cadastros',
+      '<div class="assist-topo"><span class="sub">' + (i + 1) + ' de ' + ids.length + '</span>' +
+      '<div class="progresso"><div style="width:' + Math.round(i / ids.length * 100) + '%"></div></div>' +
+      '<h3>' + esc(f.nome) + '</h3><p class="sub">🎂 ' + esc(f.diaMes || 'sem data') + ' · falta: ' + esc(f.pendencias.join(', ')) + '</p></div>' +
+      formColaborador(f) +
+      '<div style="display:flex;gap:8px;margin-top:16px">' +
+      '<button class="btn btn-sec" id="aSair">Parar</button>' +
+      '<button class="btn btn-sec" id="aPular">Pular <i class="fa-solid fa-forward"></i></button>' +
+      '<button class="btn btn-prim" id="aSalvar" style="flex:1"><i class="fa-solid fa-check"></i> Salvar e próximo</button></div>');
+    fotoUploader($('#fFotoBox'), f.fotoMini || '', v => foto = v);
+    $('#aSair').onclick = () => { i = ids.length; passo(); };
+    $('#aPular').onclick = () => { i++; passo(); };
+    $('#aSalvar').onclick = e => {
+      const d = lerFormColaborador(f);
+      if (!validarForm(d)) return;
+      ocupado(e.currentTarget, async () => {
+        try {
+          await run('api_salvarFuncionario', d, foto.foto, foto.mini, foto.remover);
+          salvos++; toast(d.nome + ' salvo(a).', 'ok'); i++; passo();
+        } catch (er) { toast(msgErro(er), 'erro'); }
+      });
+    };
+  };
+  passo();
 }
 
 /* ---------- Fotos em lote ---------- */
@@ -552,7 +762,10 @@ function acharColaborador(nomeArquivo) {
 async function fotosEmLote(arquivos) {
   if (!arquivos.length) return;
   if (!EQUIPE.length) return toast('Cadastre os colaboradores antes de enviar as fotos.', 'erro');
-  const itens = arquivos.map(a => ({ arq: a, url: URL.createObjectURL(a), alvo: (acharColaborador(a.name) || {}).id || '' }));
+  const itens = arquivos.filter(a => /^image\//.test(a.type)).map(a => ({ arq: a, url: URL.createObjectURL(a), alvo: (acharColaborador(a.name) || {}).id || '' }));
+  if (!itens.length) return toast('Nenhuma imagem selecionada. Use arquivos JPG ou PNG.', 'erro');
+  const achados = itens.filter(it => it.alvo).length;
+  toast(achados + ' de ' + itens.length + ' foto(s) reconhecida(s) pelo nome. Confira a lista.', achados === itens.length ? 'ok' : 'aviso');
   const opcoes = sel => '<option value="">— ignorar —</option>' + EQUIPE.map(f => '<option value="' + esc(f.id) + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.nome) + '</option>').join('');
   abrirModal('Fotos em lote (' + itens.length + ')',
     '<p class="sub">Confira quem é cada foto. As que não foram reconhecidas pelo nome do arquivo ficam como "ignorar". Escolha manualmente.</p>' +
@@ -570,13 +783,15 @@ async function fotosEmLote(arquivos) {
         st.innerHTML = '<i class="fa-solid fa-check" style="color:#11793F"></i>'; ok++;
       } catch (er) { st.innerHTML = '<i class="fa-solid fa-xmark" style="color:#E5484D" title="' + esc(msgErro(er)) + '"></i>'; }
     }
-    toast(ok + ' foto(s) enviada(s) ✅', 'ok');
+    toast(ok ? ok + ' foto(s) enviada(s) com sucesso!' : 'Nenhuma foto enviada. Escolha a pessoa de cada foto na lista.', ok ? 'ok' : 'aviso');
+    if (ok) setTimeout(fecharModal, 1200);
     carregarEquipe(); recarregarDados();
   });
 }
 
 /* ================== HISTÓRICO ================== */
 async function carregarHistorico() {
+  dica('#dicaHistorico', 'historico', 'Tudo o que foi enviado: <b>Enviado</b> = saiu automático pela API; <b>Manual</b> = enviado por alguém pelo app; <b>Erro</b> = não foi entregue (o motivo aparece embaixo).');
   const box = $('#listaHistorico');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
   try {
@@ -591,6 +806,7 @@ async function carregarHistorico() {
 
 /* ================== AJUSTES (administrador) ================== */
 async function carregarAjustes() {
+  dica('#dicaAjustes', 'ajustes', 'Configurações da empresa (somente administradores). Depois de alterar, clique em <b>Salvar ajustes</b> no fim da página. O logo é salvo na hora em que você envia.');
   const box = $('#ajustes');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
   try { AJ = await run('api_getAjustes'); renderAjustes(); carregarUsuarios(); }
@@ -710,8 +926,8 @@ function renderAjustes() {
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
 
-  $('#btnRecriar').onclick = e => {
-    if (!confirm('Recriar o modelo do cartão com as cores atuais? Ajustes feitos à mão no Slides serão perdidos (o modelo antigo fica guardado no Drive).')) return;
+  $('#btnRecriar').onclick = async e => {
+    if (!await confirmar('Aplicar cores no cartão?', 'O modelo do cartão será recriado com as cores atuais. Ajustes feitos à mão no Slides serão perdidos (o modelo antigo fica guardado no Drive).', 'Aplicar cores')) return;
     ocupado(e.currentTarget, async () => {
       try { await salvarAjustes(true); await run('api_recriarModelo'); toast('Modelo atualizado ✅ Use "Refazer cartão" na tela Hoje.', 'ok'); carregarAjustes(); }
       catch (er) { toast(msgErro(er), 'erro'); }
@@ -790,8 +1006,8 @@ function editarUsuario(u) {
       toast('Usuário salvo ✅', 'ok'); fecharModal(); carregarUsuarios();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
-  if (!novo) $('#uExcluir').onclick = e => {
-    if (!confirm('Excluir o usuário ' + u.usuario + '?')) return;
+  if (!novo) $('#uExcluir').onclick = async e => {
+    if (!await confirmar('Excluir o usuário ' + u.usuario + '?', 'Essa pessoa não conseguirá mais entrar no app. Para bloquear só por um tempo, desmarque "Ativo".', 'Excluir', true)) return;
     ocupado(e.currentTarget, async () => {
       try { await run('api_excluirUsuario', u.usuario); toast('Usuário excluído.', 'ok'); fecharModal(); carregarUsuarios(); }
       catch (er) { toast(msgErro(er), 'erro'); }

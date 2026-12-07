@@ -65,27 +65,52 @@ if (-not $SoGit) {
   if ($LASTEXITCODE -ne 0) {
     Aviso "Se apareceu 'The caller does not have permission':"
     Write-Host "  1) Ative a API do Apps Script: https://script.google.com/home/usersettings (aguarde 2-5 min)"
-    Write-Host "  2) Confira a conta logada: clasp login --status"
+    Write-Host "  2) Confira a conta logada: clasp show-authorized-user"
     Write-Host "     Conta errada? clasp logout ; clasp login  (use a conta dona da planilha)"
     throw "Falha no clasp push."
   }
   Ok "Codigo enviado ao Apps Script"
 
-  # Atualiza a implantacao existente (o link do app continua o mesmo)
+  # ---- Publica o App da Web automaticamente (o link continua o mesmo) ----
   $arqDeploy = ".deploy-id"
-  if (-not (Test-Path $arqDeploy)) {
-    Write-Host ""
-    Write-Host "Para atualizar o App da Web automaticamente, informe o ID da implantacao."
-    Write-Host "(Apps Script > Implantar > Gerenciar implantacoes > ID da implantacao)"
-    $did = Read-Host "ID da implantacao (ENTER para pular)"
-    if ($did) { SalvarSemBOM $arqDeploy $did.Trim() }
+  $did = ""
+  if (Test-Path $arqDeploy) { $did = (Get-Content $arqDeploy -Raw).Trim() }
+
+  if (-not $did) {
+    # Procura a implantacao existente (a de maior versao, ignorando @HEAD)
+    $lista = (clasp deployments 2>&1 | Out-String)
+    $achadas = [regex]::Matches($lista, '-\s+(AKfy[\w-]+)\s+@(\d+)') |
+      ForEach-Object { [pscustomobject]@{ Id = $_.Groups[1].Value; Versao = [int]$_.Groups[2].Value } } |
+      Sort-Object Versao -Descending
+    if ($achadas) {
+      $did = $achadas[0].Id
+      Ok "Implantacao encontrada: $did"
+    } else {
+      Aviso "Nenhuma implantacao encontrada. Criando o App da Web..."
+      clasp deploy -d $Mensagem
+      $lista = (clasp deployments 2>&1 | Out-String)
+      $achadas = [regex]::Matches($lista, '-\s+(AKfy[\w-]+)\s+@(\d+)') |
+        ForEach-Object { [pscustomobject]@{ Id = $_.Groups[1].Value; Versao = [int]$_.Groups[2].Value } } |
+        Sort-Object Versao -Descending
+      if ($achadas) { $did = $achadas[0].Id }
+    }
+    if ($did) { SalvarSemBOM $arqDeploy $did }
   }
-  if (Test-Path $arqDeploy) {
-    $did = (Get-Content $arqDeploy -Raw).Trim()
+
+  if ($did) {
     clasp deploy -i $did -d $Mensagem
-    if ($LASTEXITCODE -eq 0) { Ok "App da Web atualizado (mesmo link)" } else { Aviso "Nao foi possivel atualizar a implantacao." }
+    if ($LASTEXITCODE -eq 0) {
+      $url = "https://script.google.com/macros/s/$did/exec"
+      Ok "App da Web atualizado (mesmo link)"
+      Write-Host ""
+      Write-Host "  Link do app: $url" -ForegroundColor Green
+      Write-Host ""
+      try { Start-Process $url } catch { }
+    } else {
+      Aviso "Nao foi possivel atualizar a implantacao. Me envie um print desta tela."
+    }
   } else {
-    Aviso "Implantacao nao atualizada. Faca em Implantar > Gerenciar implantacoes > Nova versao."
+    Aviso "Nao consegui encontrar nem criar a implantacao. Me envie um print desta tela."
   }
 }
 

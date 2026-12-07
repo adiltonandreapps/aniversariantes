@@ -53,35 +53,47 @@
     </section>
 
     <!-- HOJE -->
-    <section id="tela-hoje" class="tela" hidden><div id="listaHoje"></div></section>
+    <section id="tela-hoje" class="tela" hidden><div id="dicaHoje"></div><div id="listaHoje"></div></section>
 
     <!-- PRÓXIMOS -->
     <section id="tela-proximos" class="tela" hidden>
       <h2 class="titulo">Próximos 30 dias</h2>
+      <div id="dicaProximos"></div>
       <div id="listaProximos"></div>
     </section>
 
     <!-- EQUIPE -->
     <section id="tela-equipe" class="tela" hidden>
+      <div id="dicaEquipe"></div>
       <div class="barra">
-        <input type="search" id="busca" placeholder="Buscar por nome, cargo ou setor…">
-        <button class="btn btn-prim" id="btnNovo"><i class="fa-solid fa-user-plus"></i> Novo</button>
+        <input type="search" id="busca" placeholder="🔍 Buscar por nome, cargo ou setor…">
+        <button class="btn btn-prim" id="btnNovo"><i class="fa-solid fa-user-plus"></i> Novo colaborador</button>
       </div>
-      <div class="barra">
-        <label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-images"></i> Fotos em lote<input type="file" id="fotosLote" accept="image/*" multiple hidden></label>
-        <span class="sub" style="align-self:center">Nomeie cada arquivo com o nome do colaborador (ex.: <i>Maria da Silva.jpg</i>).</span>
+      <div id="resumoEquipe"></div>
+      <div class="filtros" id="filtros">
+        <button data-f="todos" class="on">Todos</button>
+        <button data-f="ativos">Ativos</button>
+        <button data-f="inativos">Desativados</button>
+        <button data-f="incompletos">Cadastro incompleto</button>
+        <button data-f="semfoto">Sem foto</button>
       </div>
       <div id="listaEquipe"></div>
+      <div class="painel" style="margin-top:16px">
+        <h3><i class="fa-solid fa-images"></i> Enviar várias fotos de uma vez</h3>
+        <p class="dica">Salve as fotos no computador com o <b>nome do colaborador</b> (ex.: <i>Maria da Silva.jpg</i> ou <i>Maria Silva.jpg</i>) e selecione todas de uma vez. O app reconhece cada pessoa pelo nome do arquivo e mostra a lista para você conferir antes de enviar.</p>
+        <label class="btn btn-sec" style="margin:0"><i class="fa-solid fa-folder-open"></i> Selecionar fotos<input type="file" id="fotosLote" accept="image/*" multiple hidden></label>
+      </div>
     </section>
 
     <!-- HISTÓRICO -->
     <section id="tela-historico" class="tela" hidden>
       <h2 class="titulo">Histórico de envios</h2>
+      <div id="dicaHistorico"></div>
       <div id="listaHistorico"></div>
     </section>
 
     <!-- AJUSTES -->
-    <section id="tela-ajustes" class="tela" hidden><div id="ajustes"></div></section>
+    <section id="tela-ajustes" class="tela" hidden><div id="dicaAjustes"></div><div id="ajustes"></div></section>
   </main>
 
   <nav class="menu" id="menu" hidden>
@@ -96,6 +108,15 @@
     <div class="modal-caixa">
       <div class="modal-topo"><h3 id="modalTitulo"></h3><button class="x" id="modalFechar">&times;</button></div>
       <div id="modalCorpo"></div>
+    </div>
+  </div>
+
+  <div id="confirmar" class="modal" hidden>
+    <div class="modal-caixa confirmar-caixa">
+      <div class="confirmar-icone" id="cIcone"></div>
+      <h3 id="cTitulo"></h3>
+      <p id="cTexto"></p>
+      <div class="confirmar-botoes"><button class="btn btn-sec" id="cNao">Cancelar</button><button class="btn btn-prim" id="cSim">Confirmar</button></div>
     </div>
   </div>
 

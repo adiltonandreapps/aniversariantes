@@ -52,7 +52,9 @@ App web (Google Sheets + Apps Script) para o RH enviar mensagens de aniversário
 ## 4. Colaboradores e fotos
 - **Equipe → Novo**: cadastro com foto. No celular, dá para tirar a foto na hora.
 - **Fotos em lote**: em Equipe, selecione várias fotos de uma vez. Cada arquivo precisa ter o nome do colaborador (ex.: `Maria da Silva.jpg` ou `Maria Silva.jpg`). O app reconhece pelo nome, mostra a lista para conferir e envia tudo.
-- **Cadastro em massa**: cole direto na aba `Funcionarios` da planilha (Nascimento em `dd/mm/aaaa`, WhatsApp com DDD).
+- **Ativar/desativar**: use o interruptor ao lado de cada pessoa. Quem está desativado não recebe mensagens, mas continua salvo.
+- **Completar cadastros**: o app mostra quem está sem foto, WhatsApp ou cargo e abre um assistente que passa por cada pessoa ("Salvar e próximo").
+- **Direto na planilha**: na aba `Funcionarios`, basta preencher **Nome** e **Nascimento** (`dd/mm/aaaa`). O ID e o "SIM" em Ativo são criados sozinhos. Cada cabeçalho tem uma nota explicando a coluna, a coluna Ativo tem uma lista SIM/NAO e as linhas desativadas ficam cinza.
 
 ## 5. Envio
 ### Modo manual (funciona sem configurar nada)
