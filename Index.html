@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <?!= include('Estilo'); ?>
+</head>
+<body>
+  <header class="topo">
+    <div>
+      <h1><i class="fa-solid fa-cake-candles"></i> Aniversariantes</h1>
+      <p id="instituicao">Carregando…</p>
+    </div>
+    <div class="topo-dir">
+      <span id="dataHoje"></span>
+      <span id="seloAuto" class="selo" hidden></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- LOGIN -->
+    <section id="tela-login" class="tela" hidden>
+      <div class="cartao-login">
+        <i class="fa-solid fa-lock fa-2x"></i>
+        <h2>Acesso do RH</h2>
+        <input type="password" id="pin" placeholder="Senha de acesso" autocomplete="current-password">
+        <button class="btn btn-prim" id="btnEntrar">Entrar</button>
+      </div>
+    </section>
+
+    <!-- HOJE -->
+    <section id="tela-hoje" class="tela">
+      <div id="listaHoje"><div class="carregando"><div class="spin"></div>Carregando…</div></div>
+    </section>
+
+    <!-- PRÓXIMOS -->
+    <section id="tela-proximos" class="tela" hidden>
+      <h2 class="titulo">Próximos 30 dias</h2>
+      <div id="listaProximos"></div>
+    </section>
+
+    <!-- EQUIPE -->
+    <section id="tela-equipe" class="tela" hidden>
+      <div class="barra">
+        <input type="search" id="busca" placeholder="Buscar por nome, cargo ou setor…">
+        <button class="btn btn-prim" id="btnNovo"><i class="fa-solid fa-user-plus"></i> Novo</button>
+      </div>
+      <div id="listaEquipe"></div>
+    </section>
+
+    <!-- HISTÓRICO -->
+    <section id="tela-historico" class="tela" hidden>
+      <h2 class="titulo">Histórico de envios</h2>
+      <div id="listaHistorico"></div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section id="tela-ajustes" class="tela" hidden>
+      <div id="ajustes"></div>
+    </section>
+  </main>
+
+  <nav class="menu">
+    <button data-tela="hoje" class="ativo"><i class="fa-solid fa-gift"></i><span>Hoje</span></button>
+    <button data-tela="proximos"><i class="fa-regular fa-calendar"></i><span>Próximos</span></button>
+    <button data-tela="equipe"><i class="fa-solid fa-users"></i><span>Equipe</span></button>
+    <button data-tela="historico"><i class="fa-solid fa-clock-rotate-left"></i><span>Histórico</span></button>
+    <button data-tela="ajustes"><i class="fa-solid fa-gear"></i><span>Ajustes</span></button>
+  </nav>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-caixa">
+      <div class="modal-topo"><h3 id="modalTitulo"></h3><button class="x" id="modalFechar">&times;</button></div>
+      <div id="modalCorpo"></div>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <?!= include('Script'); ?>
+</body>
+</html>

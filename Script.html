@@ -1,0 +1,550 @@
+<script>
+/* ================== Estado e utilidades ================== */
+const $ = s => document.querySelector(s);
+let PIN = '';
+try { PIN = sessionStorage.getItem('aniv_pin') || ''; } catch (e) { }
+let DADOS = null;
+let EQUIPE = [];
+const CARTOES = {}; // id -> { dataUrl, blob, file, nome }
+const MOVEL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+function run(fn, ...args) {
+  return new Promise((ok, falha) => {
+    google.script.run.withSuccessHandler(ok).withFailureHandler(falha)[fn](PIN, ...args);
+  });
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function iniciais(n) { const p = String(n).trim().split(/\s+/); return ((p[0] || '')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
+function msgErro(e) { return String((e && e.message) || e).replace(/^Error:\s*/, ''); }
+
+function toast(texto, tipo, acao) {
+  const t = document.createElement('div');
+  t.className = 'toast ' + (tipo || '');
+  t.innerHTML = '<span>' + esc(texto) + '</span>';
+  if (acao) {
+    const b = document.createElement('button');
+    b.textContent = acao.rotulo;
+    b.onclick = () => { acao.fn(); t.remove(); };
+    t.appendChild(b);
+  }
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), acao ? 12000 : 5000);
+}
+
+async function ocupado(btn, fn) {
+  const html = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = html; }
+}
+
+/* ================== Área de transferência / compartilhamento ================== */
+function copiarTexto(txt) {
+  try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt); return true; } } catch (e) { }
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
+  ta.remove(); return ok;
+}
+
+async function copiarImagem(c) {
+  try {
+    // A área de transferência aceita PNG: converte o JPG
+    const img = await createImageBitmap(c.blob);
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+    cv.getContext('2d').drawImage(img, 0, 0);
+    const png = await new Promise(r => cv.toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    return true;
+  } catch (e) { return false; }
+}
+
+async function compartilhar(c, texto) {
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [c.file] })) {
+      await navigator.share({ files: [c.file], text: texto });
+      return 'ok';
+    }
+  } catch (e) { if (e.name === 'AbortError') return 'cancelado'; }
+  return 'nao';
+}
+
+function baixar(c) {
+  const a = document.createElement('a');
+  a.href = c.dataUrl; a.download = c.nome || 'cartao-aniversario.jpg';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function abrir(url) { window.open(url, '_blank', 'noopener'); }
+
+/* ================== Inicialização ================== */
+document.querySelectorAll('.menu button').forEach(b => b.onclick = () => mostrarTela(b.dataset.tela));
+$('#modalFechar').onclick = fecharModal;
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') fecharModal(); });
+$('#btnEntrar').onclick = entrar;
+$('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+$('#btnNovo').onclick = () => editarFuncionario(null);
+$('#busca').addEventListener('input', renderEquipe);
+
+function mostrarTela(nome) {
+  document.querySelectorAll('.tela').forEach(t => t.hidden = t.id !== 'tela-' + nome);
+  document.querySelectorAll('.menu button').forEach(b => b.classList.toggle('ativo', b.dataset.tela === nome));
+  $('.menu').hidden = nome === 'login';
+  if (nome === 'equipe') carregarEquipe();
+  if (nome === 'historico') carregarHistorico();
+  if (nome === 'ajustes') carregarAjustes();
+  window.scrollTo(0, 0);
+}
+
+async function entrar() {
+  PIN = $('#pin').value.trim();
+  try { sessionStorage.setItem('aniv_pin', PIN); } catch (e) { }
+  iniciar();
+}
+
+async function iniciar() {
+  try {
+    DADOS = await run('api_inicio');
+    $('#instituicao').textContent = DADOS.instituicao;
+    $('#dataHoje').textContent = DADOS.dataHoje;
+    const selo = $('#seloAuto');
+    selo.hidden = false;
+    selo.className = 'selo' + (DADOS.autoAtivo ? ' on' : '');
+    selo.innerHTML = DADOS.autoAtivo ? '<i class="fa-solid fa-robot"></i> Automático às ' + esc(DADOS.horaEnvio) + 'h' : '<i class="fa-regular fa-hand"></i> Envio manual';
+    mostrarTela('hoje');
+    renderHoje();
+    renderProximos();
+  } catch (e) {
+    const m = msgErro(e);
+    if (m.includes('SENHA_INVALIDA')) {
+      mostrarTela('login');
+      if (PIN) toast('Senha incorreta.', 'erro');
+    } else if (m.includes('NAO_CONFIGURADO')) {
+      $('#listaHoje').innerHTML = '<div class="vazio"><i class="fa-solid fa-screwdriver-wrench"></i>Sistema ainda não configurado.<br>Na planilha, use o menu <b>🎂 Aniversários → Configurar sistema</b>.</div>';
+    } else {
+      $('#listaHoje').innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(m) + '</div>';
+    }
+  }
+}
+
+/* ================== HOJE ================== */
+function chip(rotulo, st) {
+  if (!st) return '';
+  const cls = st === 'ERRO' ? 'erro' : 'ok';
+  const ic = st === 'ERRO' ? 'fa-xmark' : 'fa-check';
+  return '<span class="chip ' + cls + '"><i class="fa-solid ' + ic + '"></i> ' + rotulo + (st === 'MANUAL' ? ' (manual)' : st === 'ERRO' ? ' – erro' : '') + '</span>';
+}
+
+function renderHoje() {
+  const box = $('#listaHoje');
+  if (!DADOS.hoje.length) {
+    const prox = DADOS.proximos[0];
+    box.innerHTML = '<div class="vazio"><i class="fa-solid fa-calendar-check"></i><b>Nenhum aniversariante hoje.</b>' +
+      (prox ? '<br><br>Próximo: <b>' + esc(prox.nome) + '</b> em ' + esc(prox.diaMes) + ' (' + (prox.dias === 1 ? 'amanhã' : 'em ' + prox.dias + ' dias') + ')' : '') + '</div>';
+    return;
+  }
+  const api = DADOS.apiAtiva;
+  box.innerHTML = (DADOS.hoje.length > 1 && api ? '<button class="btn btn-tudo" id="btnTodos" style="margin-bottom:14px"><i class="fa-solid fa-paper-plane"></i> Enviar para todos os aniversariantes de hoje</button>' : '') +
+    DADOS.hoje.map(f => {
+      const ev = f.enviados || {};
+      return '<div class="aniv" data-id="' + esc(f.id) + '">' +
+        '<div><div class="cartao-img" id="img-' + esc(f.id) + '"><div class="spin"></div>Gerando cartão…</div>' +
+        '<div class="acoes-extra"><button class="btn btn-sec btn-peq" data-acao="baixar"><i class="fa-solid fa-download"></i> Baixar</button>' +
+        '<button class="btn btn-sec btn-peq" data-acao="refazer"><i class="fa-solid fa-rotate"></i> Refazer cartão</button></div></div>' +
+        '<div>' +
+        '<h3>🎂 ' + esc(f.nome) + '</h3>' +
+        '<div class="sub">' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + '</div>' +
+        '<div class="chips">' + chip('WhatsApp', ev.WHATSAPP) + chip('Grupo', ev.GRUPO) + chip('Instagram', ev.INSTAGRAM) + chip('Facebook', ev.FACEBOOK) + '</div>' +
+        (api ? '<button class="btn btn-tudo" data-acao="tudo"><i class="fa-solid fa-paper-plane"></i> Enviar no WhatsApp dele(a) + grupo</button>' : '') +
+        '<label>Mensagem pessoal</label><textarea class="msg-p">' + esc(f.msgPessoal) + '</textarea>' +
+        '<details><summary>Mensagem para o grupo</summary><textarea class="msg-g">' + esc(f.msgGrupo) + '</textarea></details>' +
+        '<div class="acoes">' +
+        '<button class="btn btn-whats" data-acao="whats"' + (f.whatsappNorm ? '' : ' title="Sem WhatsApp cadastrado"') + '><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' +
+        '<button class="btn btn-grupo" data-acao="grupo"><i class="fa-solid fa-users"></i> Grupo</button>' +
+        '<button class="btn btn-insta" data-acao="insta"' + (f.instagram ? '' : ' disabled title="Sem Instagram cadastrado"') + '><i class="fa-brands fa-instagram"></i> Instagram</button>' +
+        '<button class="btn btn-face" data-acao="face"' + (f.facebook ? '' : ' disabled title="Sem Facebook cadastrado"') + '><i class="fa-brands fa-facebook-messenger"></i> Facebook</button>' +
+        '</div>' +
+        (api ? '' : '<p class="sub" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Envio manual: o app abre a conversa e deixa o cartão pronto para colar/compartilhar. Para envio em 1 clique e automático, configure a API em Ajustes.</p>') +
+        '</div></div>';
+    }).join('');
+
+  box.querySelectorAll('.aniv').forEach(el => {
+    el.querySelectorAll('[data-acao]').forEach(b => b.onclick = () => acao(el.dataset.id, b.dataset.acao, b, el));
+  });
+  const bt = $('#btnTodos');
+  if (bt) bt.onclick = () => ocupado(bt, async () => {
+    try { const r = await run('api_enviarTodosAgora'); toast(r.resumo.split('\n').slice(1).join(' | ') || r.resumo, 'ok'); iniciar(); }
+    catch (e) { toast(msgErro(e), 'erro'); }
+  });
+  carregarCartoesEmSerie(DADOS.hoje.map(f => f.id));
+}
+
+async function carregarCartoesEmSerie(ids) {
+  for (const id of ids) await carregarCartao(id, false);
+}
+
+async function carregarCartao(id, forcar) {
+  const box = document.getElementById('img-' + id);
+  if (!box) return;
+  box.innerHTML = '<div class="spin"></div>Gerando cartão…';
+  try {
+    const r = await run('api_cartao', id, !!forcar);
+    const blob = await (await fetch(r.dataUrl)).blob();
+    CARTOES[id] = { dataUrl: r.dataUrl, blob: blob, file: new File([blob], r.nome, { type: blob.type }), nome: r.nome };
+    box.innerHTML = '<img src="' + r.dataUrl + '" alt="Cartão de aniversário">';
+  } catch (e) {
+    box.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e));
+  }
+}
+
+function marcar(id, canal, st) {
+  const f = DADOS.hoje.find(x => x.id === id);
+  if (!f) return;
+  f.enviados = f.enviados || {};
+  f.enviados[canal] = st;
+  const el = document.querySelector('.aniv[data-id="' + id + '"] .chips');
+  if (el) el.innerHTML = chip('WhatsApp', f.enviados.WHATSAPP) + chip('Grupo', f.enviados.GRUPO) + chip('Instagram', f.enviados.INSTAGRAM) + chip('Facebook', f.enviados.FACEBOOK);
+}
+
+async function acao(id, tipo, btn, el) {
+  const f = DADOS.hoje.find(x => x.id === id);
+  const msgP = el.querySelector('.msg-p').value;
+  const msgG = el.querySelector('.msg-g').value;
+  const c = CARTOES[id];
+
+  if (tipo === 'refazer') return ocupado(btn, () => carregarCartao(id, true));
+  if (!c) return toast('Aguarde o cartão terminar de ser gerado.');
+  if (tipo === 'baixar') return baixar(c);
+
+  // ---------- ENVIO PELA API (1 clique) ----------
+  if (DADOS.apiAtiva && (tipo === 'tudo' || tipo === 'whats' || tipo === 'grupo')) {
+    return ocupado(btn, async () => {
+      const canais = tipo === 'tudo' ? ['WHATSAPP', 'GRUPO'] : [tipo === 'whats' ? 'WHATSAPP' : 'GRUPO'];
+      for (const canal of canais) {
+        if (canal === 'WHATSAPP' && !f.whatsappNorm) { toast(f.nome + ' não tem WhatsApp cadastrado.', 'erro'); continue; }
+        if (canal === 'GRUPO' && !DADOS.grupo.temId) { toast('Configure o grupo em Ajustes.', 'erro'); continue; }
+        try {
+          await run('api_enviar', id, canal, canal === 'GRUPO' ? msgG : msgP);
+          marcar(id, canal, 'ENVIADO');
+          toast((canal === 'GRUPO' ? 'Enviado no grupo' : 'Enviado para ' + f.nome) + ' ✅', 'ok');
+        } catch (e) { marcar(id, canal, 'ERRO'); toast(msgErro(e), 'erro'); }
+      }
+    });
+  }
+
+  // ---------- ENVIO MANUAL ----------
+  const registrar = canal => { marcar(id, canal, 'MANUAL'); run('api_registrarManual', id, canal).catch(() => { }); };
+
+  if (tipo === 'whats') {
+    if (MOVEL) {
+      const r = await compartilhar(c, msgP);
+      if (r === 'ok') return registrar('WHATSAPP');
+      if (r === 'cancelado') return;
+    }
+    const copiou = await copiarImagem(c);
+    if (f.whatsappNorm) abrir('https://wa.me/' + f.whatsappNorm + '?text=' + encodeURIComponent(msgP));
+    else { copiarTexto(msgP); abrir('https://web.whatsapp.com/'); }
+    if (!copiou) baixar(c);
+    toast(copiou ? 'Cartão copiado! Na conversa, cole (Ctrl+V) e envie.' : 'Cartão baixado. Anexe a imagem na conversa.', 'ok',
+      { rotulo: 'Marcar enviado', fn: () => registrar('WHATSAPP') });
+    return;
+  }
+
+  if (tipo === 'grupo') {
+    if (MOVEL) {
+      const r = await compartilhar(c, msgG);
+      if (r === 'ok') return registrar('GRUPO');
+      if (r === 'cancelado') return;
+    }
+    const copiou = await copiarImagem(c);
+    if (!copiou) baixar(c);
+    if (DADOS.grupo.link) abrir(DADOS.grupo.link); else abrir('https://web.whatsapp.com/');
+    toast((copiou ? 'Cartão copiado. Cole no grupo (Ctrl+V);' : 'Cartão baixado. Anexe no grupo;') + ' depois copie a mensagem.', 'ok',
+      { rotulo: 'Copiar mensagem', fn: () => { copiarTexto(msgG); registrar('GRUPO'); toast('Mensagem copiada. Cole como legenda.', 'ok'); } });
+    return;
+  }
+
+  if (tipo === 'insta' || tipo === 'face') {
+    const canal = tipo === 'insta' ? 'INSTAGRAM' : 'FACEBOOK';
+    const url = tipo === 'insta' ? 'https://ig.me/m/' + encodeURIComponent(f.instagram) : 'https://m.me/' + encodeURIComponent(f.facebook);
+    copiarTexto(msgP);
+    if (MOVEL) {
+      toast('Mensagem copiada. Escolha o ' + (tipo === 'insta' ? 'Instagram (Direct)' : 'Messenger') + ' e envie o cartão.', 'ok');
+      const r = await compartilhar(c, msgP);
+      if (r === 'ok') { registrar(canal); return; }
+      if (r === 'cancelado') return;
+    }
+    baixar(c);
+    abrir(url);
+    toast('Mensagem copiada e cartão baixado. Na conversa: anexe a imagem e cole a mensagem.', 'ok',
+      { rotulo: 'Marcar enviado', fn: () => registrar(canal) });
+  }
+}
+
+/* ================== PRÓXIMOS ================== */
+function renderProximos() {
+  const l = DADOS.proximos;
+  $('#listaProximos').innerHTML = l.length ? l.map(f =>
+    '<div class="linha"><div class="avatar">' + esc(iniciais(f.nome)) + '</div><div class="info"><b>' + esc(f.nome) + '</b><small>' +
+    esc(f.diaMes) + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) + '</small></div><div class="dias">' +
+    (f.dias === 1 ? 'Amanhã' : 'em ' + f.dias + ' dias') + '</div></div>').join('')
+    : '<div class="vazio"><i class="fa-regular fa-calendar"></i>Nenhum aniversário nos próximos 30 dias.</div>';
+}
+
+/* ================== EQUIPE ================== */
+async function carregarEquipe() {
+  $('#listaEquipe').innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
+  try { EQUIPE = await run('api_listarFuncionarios'); renderEquipe(); }
+  catch (e) { $('#listaEquipe').innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
+}
+
+function renderEquipe() {
+  const q = $('#busca').value.trim().toLowerCase();
+  const l = EQUIPE.filter(f => !q || [f.nome, f.cargo, f.setor, f.apelido].join(' ').toLowerCase().includes(q));
+  $('#listaEquipe').innerHTML = l.length ? l.map(f =>
+    '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '"><div class="avatar">' + esc(iniciais(f.nome)) + '</div>' +
+    '<div class="info"><b>' + esc(f.nome) + (f.temFoto ? ' <i class="fa-solid fa-camera" style="color:#9AA5BC;font-size:.75rem"></i>' : '') + '</b><small>' +
+    esc(f.diaMes || 'sem data') + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + (f.ativo ? '' : ' · inativo') + '</small></div>' +
+    '<div style="display:flex;gap:6px;color:#9AA5BC">' + (f.whatsappNorm ? '<i class="fa-brands fa-whatsapp"></i>' : '') +
+    (f.instagram ? '<i class="fa-brands fa-instagram"></i>' : '') + (f.facebook ? '<i class="fa-brands fa-facebook"></i>' : '') + '</div></div>').join('')
+    : '<div class="vazio"><i class="fa-solid fa-users"></i>Nenhum funcionário encontrado.</div>';
+  $('#listaEquipe').querySelectorAll('.linha').forEach(el => el.onclick = () => editarFuncionario(EQUIPE.find(f => f.id === el.dataset.id)));
+}
+
+function abrirModal(titulo, html) { $('#modalTitulo').textContent = titulo; $('#modalCorpo').innerHTML = html; $('#modal').hidden = false; }
+function fecharModal() { $('#modal').hidden = true; }
+
+function editarFuncionario(f) {
+  f = f || { ativo: true };
+  let novaFoto = null, removerFoto = false;
+  abrirModal(f.id ? 'Editar funcionário' : 'Novo funcionário',
+    '<div class="foto-edit"><div class="prev" id="fPrev"><i class="fa-solid fa-user"></i></div><div>' +
+    '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-camera"></i> Escolher foto<input type="file" id="fFoto" accept="image/*" hidden></label> ' +
+    '<button class="btn btn-perigo btn-peq" id="fSemFoto" type="button">Remover</button>' +
+    '<p class="sub">Foto de rosto, de preferência quadrada.</p></div></div>' +
+    '<label>Nome completo *</label><input id="fNome" value="' + esc(f.nome) + '">' +
+    '<div class="grade2"><div><label>Como é chamado(a)</label><input id="fApelido" placeholder="Ex.: Zé, Dona Maria" value="' + esc(f.apelido) + '"></div>' +
+    '<div><label>Data de nascimento *</label><input type="date" id="fNasc" value="' + esc(f.nascimento) + '"></div></div>' +
+    '<div class="grade2"><div><label>Cargo</label><input id="fCargo" value="' + esc(f.cargo) + '"></div>' +
+    '<div><label>Setor</label><input id="fSetor" value="' + esc(f.setor) + '"></div></div>' +
+    '<label><i class="fa-brands fa-whatsapp"></i> WhatsApp (DDD + número)</label><input id="fWhats" inputmode="tel" placeholder="69 99999-9999" value="' + esc(f.whatsapp) + '">' +
+    '<div class="grade2"><div><label><i class="fa-brands fa-instagram"></i> Instagram</label><input id="fInsta" placeholder="@usuario" value="' + esc(f.instagram) + '"></div>' +
+    '<div><label><i class="fa-brands fa-facebook"></i> Facebook</label><input id="fFace" placeholder="usuario ou link do perfil" value="' + esc(f.facebook) + '"></div></div>' +
+    '<label>Mensagem personalizada (opcional)</label><textarea id="fMsg" placeholder="Se preencher, substitui a mensagem pessoal padrão para esta pessoa. Pode usar {primeiro_nome}, {cargo}…">' + esc(f.msgCustom) + '</textarea>' +
+    '<div class="switch-linha"><span>Ativo (recebe mensagens)</span><input type="checkbox" id="fAtivo" style="width:auto"' + (f.ativo ? ' checked' : '') + '></div>' +
+    '<div style="display:flex;gap:8px;margin-top:14px">' +
+    (f.id ? '<button class="btn btn-perigo" id="fExcluir"><i class="fa-solid fa-trash"></i></button>' : '') +
+    '<button class="btn btn-prim" id="fSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> Salvar</button></div>');
+
+  const prev = $('#fPrev');
+  const mostrarPrev = url => { prev.style.backgroundImage = url ? 'url(' + url + ')' : ''; prev.innerHTML = url ? '' : '<i class="fa-solid fa-user"></i>'; };
+  if (f.id && f.temFoto) run('api_foto', f.id).then(u => { if (!novaFoto && !removerFoto) mostrarPrev(u); }).catch(() => { });
+
+  $('#fFoto').onchange = async e => {
+    const arq = e.target.files[0];
+    if (!arq) return;
+    try { novaFoto = await redimensionar(arq, 900); removerFoto = false; mostrarPrev(novaFoto); }
+    catch (er) { toast('Não foi possível ler essa imagem.', 'erro'); }
+  };
+  $('#fSemFoto').onclick = () => { novaFoto = null; removerFoto = true; mostrarPrev(null); };
+
+  $('#fSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    const d = {
+      id: f.id || '', nome: $('#fNome').value, apelido: $('#fApelido').value, nascimento: $('#fNasc').value,
+      cargo: $('#fCargo').value, setor: $('#fSetor').value, whatsapp: $('#fWhats').value,
+      instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked
+    };
+    try {
+      await run('api_salvarFuncionario', d, novaFoto, removerFoto);
+      toast('Salvo ✅', 'ok'); fecharModal(); carregarEquipe(); iniciarSilencioso();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  if (f.id) $('#fExcluir').onclick = e => {
+    if (!confirm('Excluir ' + f.nome + ' da lista? Esta ação não pode ser desfeita.')) return;
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_excluirFuncionario', f.id); toast('Excluído.', 'ok'); fecharModal(); carregarEquipe(); iniciarSilencioso(); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+
+async function iniciarSilencioso() {
+  try { DADOS = await run('api_inicio'); renderProximos(); } catch (e) { }
+}
+
+function redimensionar(arq, max) {
+  return new Promise((ok, falha) => {
+    const img = new Image();
+    img.onload = () => {
+      const r = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * r); cv.height = Math.round(img.height * r);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      ok(cv.toDataURL('image/jpeg', 0.88));
+    };
+    img.onerror = falha;
+    img.src = URL.createObjectURL(arq);
+  });
+}
+
+/* ================== HISTÓRICO ================== */
+async function carregarHistorico() {
+  const box = $('#listaHistorico');
+  box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
+  try {
+    const l = await run('api_historico');
+    const nomes = { WHATSAPP: 'WhatsApp', GRUPO: 'Grupo', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', CARTAO: 'Cartão' };
+    box.innerHTML = l.length ? l.map(h => '<div class="hist ' + esc(h.status) + '"><b>' + esc(h.nome) + '</b> · ' + esc(nomes[h.canal] || h.canal) +
+      ' · ' + esc(h.status === 'ENVIADO' ? 'Enviado' : h.status === 'MANUAL' ? 'Manual' : 'Erro') +
+      '<small>' + esc(h.data) + (h.status === 'ERRO' ? ' — ' + esc(h.detalhe) : '') + '</small></div>').join('')
+      : '<div class="vazio"><i class="fa-solid fa-clock-rotate-left"></i>Nenhum envio registrado ainda.</div>';
+  } catch (e) { box.innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
+}
+
+/* ================== AJUSTES ================== */
+let AJ = null;
+async function carregarAjustes() {
+  const box = $('#ajustes');
+  box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
+  try { AJ = await run('api_getAjustes'); renderAjustes(); }
+  catch (e) { box.innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
+}
+
+function campo(k, rotulo, extra) {
+  const c = AJ.config[k] || { valor: '' };
+  extra = extra || {};
+  const ph = c.temValor ? '(configurado — deixe em branco para manter)' : (extra.ph || '');
+  return '<label>' + rotulo + '</label><input data-k="' + k + '" type="' + (extra.tipo || 'text') + '" value="' + esc(c.valor) + '" placeholder="' + esc(ph) + '">';
+}
+function sel(k, rotulo, ops) {
+  const v = (AJ.config[k] || {}).valor;
+  return '<label>' + rotulo + '</label><select data-k="' + k + '">' + ops.map(o => '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>';
+}
+
+function renderAjustes() {
+  const msgs = t => (AJ.mensagens[t] || []).map(m => msgItem(t, m)).join('');
+  $('#ajustes').innerHTML =
+    // Automático
+    '<div class="painel"><h3><i class="fa-solid fa-robot"></i> Envio automático</h3>' +
+    '<p class="dica">Todo dia, no horário escolhido, o sistema gera o cartão de cada aniversariante e envia pelo WhatsApp para a pessoa e para o grupo. Precisa da API do WhatsApp configurada (abaixo). Instagram e Facebook não permitem envio automático de mensagens para pessoas: nesses dois, o envio é pelo botão.</p>' +
+    '<div class="grade2">' + sel('ENVIAR_PESSOAL', 'Enviar no WhatsApp do aniversariante', [['SIM', 'Sim'], ['NAO', 'Não']]) +
+    sel('ENVIAR_GRUPO', 'Enviar no grupo', [['SIM', 'Sim'], ['NAO', 'Não']]) + '</div>' +
+    sel('HORA_ENVIO', 'Horário do envio', Array.from({ length: 24 }, (_, h) => [String(h), (h < 10 ? '0' : '') + h + ':00'])) +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
+    '<button class="btn ' + (AJ.autoAtivo ? 'btn-perigo' : 'btn-prim') + '" id="btnAuto"><i class="fa-solid fa-power-off"></i> ' + (AJ.autoAtivo ? 'Desativar automático' : 'Ativar automático') + '</button>' +
+    '<span class="chip ' + (AJ.autoAtivo ? 'ok' : '') + '" style="align-self:center">' + (AJ.autoAtivo ? 'Ativo' : 'Desligado') + '</span></div></div>' +
+
+    // Mensagens
+    '<div class="painel"><h3><i class="fa-regular fa-message"></i> Mensagens</h3>' +
+    '<p class="dica">Cadastre quantos modelos quiser: o sistema escolhe um para cada pessoa, variando de um ano para o outro. Variáveis (toque para copiar):</p>' +
+    '<div class="vars">' + ['{primeiro_nome}', '{nome}', '{cargo}', '{setor}', '{instituicao}', '{data}'].map(v => '<code>' + v + '</code>').join('') + '</div>' +
+    '<label style="margin-top:12px">Mensagens pessoais (para o aniversariante)</label><div id="msgPESSOAL">' + msgs('PESSOAL') + '</div>' +
+    '<button class="btn btn-sec btn-peq" data-add="PESSOAL"><i class="fa-solid fa-plus"></i> Adicionar</button>' +
+    '<label style="margin-top:14px">Mensagens para o grupo</label><div id="msgGRUPO">' + msgs('GRUPO') + '</div>' +
+    '<button class="btn btn-sec btn-peq" data-add="GRUPO"><i class="fa-solid fa-plus"></i> Adicionar</button>' +
+    '<div style="margin-top:12px"><button class="btn btn-prim" id="btnSalvarMsgs"><i class="fa-solid fa-floppy-disk"></i> Salvar mensagens</button></div></div>' +
+
+    // Cartão
+    '<div class="painel"><h3><i class="fa-regular fa-image"></i> Cartão</h3>' +
+    campo('INSTITUICAO', 'Nome da instituição') + campo('FRASE_CARTAO', 'Frase do cartão') +
+    '<p class="dica">O visual do cartão (cores, fundo, logotipo da Câmara) é editado no Google Slides. Mantenha os textos {{NOME}}, {{CARGO}}, {{FRASE}}, {{INSTITUICAO}}, {{DATA}} e a caixa da foto.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (AJ.modeloUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.modeloUrl) + '" target="_blank"><i class="fa-solid fa-pen-to-square"></i> Editar modelo no Slides</a>' : '') +
+    '<button class="btn btn-sec btn-peq" id="btnRecriar"><i class="fa-solid fa-wand-magic-sparkles"></i> Recriar modelo padrão</button></div></div>' +
+
+    // WhatsApp API
+    '<div class="painel"><h3><i class="fa-brands fa-whatsapp"></i> WhatsApp (envio em 1 clique e automático)</h3>' +
+    '<p class="dica">Conecte um número de WhatsApp (de preferência um número do RH) a um serviço de API: <b>Evolution API</b> (gratuita, instalada no seu servidor) ou <b>Z-API</b> (paga, pronta para usar). Sem API, os botões funcionam no modo manual.</p>' +
+    sel('API_PROVEDOR', 'Provedor', [['NENHUM', 'Nenhum (modo manual)'], ['EVOLUTION', 'Evolution API'], ['ZAPI', 'Z-API']]) +
+    campo('API_URL', 'URL do servidor (só Evolution)', { ph: 'https://api.seudominio.com.br' }) +
+    '<div class="grade2">' + campo('API_INSTANCIA', 'Instância (Evolution) / ID da instância (Z-API)') + campo('API_TOKEN', 'API Key (Evolution) / Token (Z-API)', { tipo: 'password' }) + '</div>' +
+    campo('API_CLIENT_TOKEN', 'Client-Token (só Z-API, se exigido)', { tipo: 'password' }) +
+    '<div class="grade2"><div>' + campo('GRUPO_WHATSAPP_ID', 'ID do grupo') + '</div><div>' + campo('GRUPO_NOME', 'Nome do grupo') + '</div></div>' +
+    campo('GRUPO_LINK', 'Link de convite do grupo (para o modo manual)', { ph: 'https://chat.whatsapp.com/…' }) +
+    '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+    '<button class="btn btn-sec btn-peq" id="btnGrupos"><i class="fa-solid fa-list"></i> Listar grupos</button>' +
+    '<button class="btn btn-sec btn-peq" id="btnTeste"><i class="fa-solid fa-vial"></i> Enviar teste</button></div>' +
+    '<div id="listaGrupos"></div><p class="dica">Salve os ajustes antes de listar grupos ou testar.</p></div>' +
+
+    // Segurança
+    '<div class="painel"><h3><i class="fa-solid fa-shield-halved"></i> Acesso e avisos</h3>' +
+    campo('SENHA_ACESSO', 'Senha para abrir o app (digite "-" para remover)', { tipo: 'password' }) +
+    campo('EMAIL_RH', 'E-mail do RH para resumo diário', { tipo: 'email', ph: 'rh@…' }) +
+    '<p class="dica"><a href="' + esc(AJ.planilhaUrl) + '" target="_blank">Abrir a planilha</a> (cadastro em massa, histórico completo).</p></div>' +
+
+    '<button class="btn btn-prim" id="btnSalvarAj" style="width:100%;padding:14px;margin-bottom:20px"><i class="fa-solid fa-floppy-disk"></i> Salvar ajustes</button>';
+
+  document.querySelectorAll('.vars code').forEach(c => c.onclick = () => { copiarTexto(c.textContent); toast('Copiado: ' + c.textContent); });
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+    $('#msg' + b.dataset.add).insertAdjacentHTML('beforeend', msgItem(b.dataset.add, ''));
+    ligarRemover();
+  });
+  ligarRemover();
+
+  $('#btnSalvarMsgs').onclick = e => ocupado(e.currentTarget, async () => {
+    const m = { PESSOAL: [], GRUPO: [] };
+    document.querySelectorAll('.msg-item textarea').forEach(t => m[t.dataset.tipo].push(t.value));
+    try { await run('api_salvarMensagens', m); toast('Mensagens salvas ✅', 'ok'); iniciarSilencioso(); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  });
+
+  $('#btnSalvarAj').onclick = e => ocupado(e.currentTarget, salvarAjustes);
+
+  $('#btnAuto').onclick = e => ocupado(e.currentTarget, async () => {
+    try { await salvarAjustes(true); const r = await run('api_automatico', !AJ.autoAtivo); toast(r.ativo ? 'Envio automático ativado ✅' : 'Envio automático desligado.', 'ok'); await carregarAjustes(); iniciar(); mostrarTela('ajustes'); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  });
+
+  $('#btnRecriar').onclick = e => {
+    if (!confirm('Criar um novo modelo padrão de cartão? O modelo atual será mantido no Drive como "Modelo antigo".')) return;
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_recriarModelo'); toast('Novo modelo criado ✅', 'ok'); carregarAjustes(); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+
+  $('#btnGrupos').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      const gs = await run('api_listarGrupos');
+      $('#listaGrupos').innerHTML = gs.length ? '<label>Toque no grupo da Câmara:</label>' + gs.map(g =>
+        '<div class="linha" data-gid="' + esc(g.id) + '" data-gnome="' + esc(g.nome) + '"><i class="fa-solid fa-users"></i><div class="info"><b>' + esc(g.nome) + '</b><small>' + esc(g.id) + '</small></div></div>').join('')
+        : '<p class="dica">Nenhum grupo encontrado nesse número.</p>';
+      document.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => {
+        document.querySelector('[data-k="GRUPO_WHATSAPP_ID"]').value = el.dataset.gid;
+        document.querySelector('[data-k="GRUPO_NOME"]').value = el.dataset.gnome;
+        $('#listaGrupos').innerHTML = '';
+        toast('Grupo selecionado. Clique em Salvar ajustes.', 'ok');
+      });
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+
+  $('#btnTeste').onclick = e => {
+    const n = prompt('Número para o teste (DDD + número):');
+    if (!n) return;
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_testarEnvio', n); toast('Mensagem de teste enviada ✅', 'ok'); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+
+function msgItem(tipo, txt) {
+  return '<div class="msg-item"><textarea data-tipo="' + tipo + '">' + esc(txt) + '</textarea><button class="btn btn-perigo btn-peq" data-rem title="Remover"><i class="fa-solid fa-xmark"></i></button></div>';
+}
+function ligarRemover() {
+  document.querySelectorAll('[data-rem]').forEach(b => b.onclick = () => b.closest('.msg-item').remove());
+}
+
+async function salvarAjustes(silencioso) {
+  const v = {};
+  document.querySelectorAll('#ajustes [data-k]').forEach(el => v[el.dataset.k] = el.value);
+  try {
+    const r = await run('api_salvarAjustes', v);
+    if (v.SENHA_ACESSO) { PIN = v.SENHA_ACESSO === '-' ? '' : v.SENHA_ACESSO; try { sessionStorage.setItem('aniv_pin', PIN); } catch (e) { } }
+    if (silencioso !== true) { toast('Ajustes salvos ✅', 'ok'); await carregarAjustes(); iniciarSilencioso().then(() => { if (DADOS) { renderHoje(); } }); }
+    return r;
+  } catch (er) { if (silencioso === true) throw er; toast(msgErro(er), 'erro'); }
+}
+
+iniciar();
+</script>
