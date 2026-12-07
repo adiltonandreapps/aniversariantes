@@ -62,7 +62,13 @@ if (-not $SoGit) {
   }
 
   clasp push --force
-  if ($LASTEXITCODE -ne 0) { throw "Falha no clasp push." }
+  if ($LASTEXITCODE -ne 0) {
+    Aviso "Se apareceu 'The caller does not have permission':"
+    Write-Host "  1) Ative a API do Apps Script: https://script.google.com/home/usersettings (aguarde 2-5 min)"
+    Write-Host "  2) Confira a conta logada: clasp login --status"
+    Write-Host "     Conta errada? clasp logout ; clasp login  (use a conta dona da planilha)"
+    throw "Falha no clasp push."
+  }
   Ok "Codigo enviado ao Apps Script"
 
   # Atualiza a implantacao existente (o link do app continua o mesmo)

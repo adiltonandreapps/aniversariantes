@@ -10,32 +10,50 @@
   <?!= include('Estilo'); ?>
 </head>
 <body>
-  <header class="topo">
-    <div>
-      <h1><i class="fa-solid fa-cake-candles"></i> Aniversariantes</h1>
-      <p id="instituicao">Carregando…</p>
+  <header class="topo" id="topo">
+    <div class="marca">
+      <img id="logoTopo" alt="" hidden>
+      <div>
+        <h1><i class="fa-solid fa-cake-candles"></i> Aniversariantes</h1>
+        <p id="nomeEmpresa">Carregando…</p>
+      </div>
     </div>
     <div class="topo-dir">
+      <button class="usuario-btn" id="btnUsuario" hidden><i class="fa-solid fa-circle-user"></i> <span id="nomeUsuario"></span></button>
       <span id="dataHoje"></span>
       <span id="seloAuto" class="selo" hidden></span>
     </div>
   </header>
 
   <main>
+    <!-- CARREGANDO -->
+    <section id="tela-carregando" class="tela"><div class="carregando"><div class="spin"></div>Carregando…</div></section>
+
     <!-- LOGIN -->
     <section id="tela-login" class="tela" hidden>
       <div class="cartao-login">
-        <i class="fa-solid fa-lock fa-2x"></i>
-        <h2>Acesso do RH</h2>
-        <input type="password" id="pin" placeholder="Senha de acesso" autocomplete="current-password">
-        <button class="btn btn-prim" id="btnEntrar">Entrar</button>
+        <img id="logoLogin" alt="" hidden>
+        <h2 id="loginEmpresa">Acesso</h2>
+        <p class="sub">Entre com seu usuário e senha</p>
+        <input id="loginUsuario" placeholder="Usuário" autocomplete="username" autocapitalize="none">
+        <input type="password" id="loginSenha" placeholder="Senha" autocomplete="current-password">
+        <label class="lembrar"><input type="checkbox" id="loginLembrar"> Manter conectado neste aparelho</label>
+        <button class="btn btn-prim" id="btnEntrar"><i class="fa-solid fa-right-to-bracket"></i> Entrar</button>
+        <p class="sub" style="font-size:.72rem">Esqueceu a senha? Peça ao administrador para redefinir.</p>
+      </div>
+    </section>
+
+    <!-- PRIMEIRO ACESSO -->
+    <section id="tela-setup" class="tela" hidden>
+      <div class="painel">
+        <h3><i class="fa-solid fa-flag-checkered"></i> Primeiro acesso</h3>
+        <p class="dica">Cadastre a empresa e crie o usuário administrador. Depois você poderá alterar tudo em <b>Ajustes</b>.</p>
+        <div id="setupForm"></div>
       </div>
     </section>
 
     <!-- HOJE -->
-    <section id="tela-hoje" class="tela">
-      <div id="listaHoje"><div class="carregando"><div class="spin"></div>Carregando…</div></div>
-    </section>
+    <section id="tela-hoje" class="tela" hidden><div id="listaHoje"></div></section>
 
     <!-- PRÓXIMOS -->
     <section id="tela-proximos" class="tela" hidden>
@@ -49,6 +67,10 @@
         <input type="search" id="busca" placeholder="Buscar por nome, cargo ou setor…">
         <button class="btn btn-prim" id="btnNovo"><i class="fa-solid fa-user-plus"></i> Novo</button>
       </div>
+      <div class="barra">
+        <label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-images"></i> Fotos em lote<input type="file" id="fotosLote" accept="image/*" multiple hidden></label>
+        <span class="sub" style="align-self:center">Nomeie cada arquivo com o nome do colaborador (ex.: <i>Maria da Silva.jpg</i>).</span>
+      </div>
       <div id="listaEquipe"></div>
     </section>
 
@@ -59,12 +81,10 @@
     </section>
 
     <!-- AJUSTES -->
-    <section id="tela-ajustes" class="tela" hidden>
-      <div id="ajustes"></div>
-    </section>
+    <section id="tela-ajustes" class="tela" hidden><div id="ajustes"></div></section>
   </main>
 
-  <nav class="menu">
+  <nav class="menu" id="menu" hidden>
     <button data-tela="hoje" class="ativo"><i class="fa-solid fa-gift"></i><span>Hoje</span></button>
     <button data-tela="proximos"><i class="fa-regular fa-calendar"></i><span>Próximos</span></button>
     <button data-tela="equipe"><i class="fa-solid fa-users"></i><span>Equipe</span></button>

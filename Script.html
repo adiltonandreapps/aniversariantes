@@ -1,21 +1,42 @@
 <script>
 /* ================== Estado e utilidades ================== */
 const $ = s => document.querySelector(s);
-let PIN = '';
-try { PIN = sessionStorage.getItem('aniv_pin') || ''; } catch (e) { }
-let DADOS = null;
-let EQUIPE = [];
-const CARTOES = {}; // id -> { dataUrl, blob, file, nome }
 const MOVEL = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let TOKEN = lerToken();
+let EU = null;          // usuário logado
+let ESTADO = null;      // dados públicos (empresa)
+let DADOS = null;       // tela Hoje
+let EQUIPE = [];
+let AJ = null;          // ajustes
+const CARTOES = {};     // id -> { dataUrl, blob, file, nome }
 
+function lerToken() {
+  try { return sessionStorage.getItem('aniv_token') || localStorage.getItem('aniv_token') || ''; } catch (e) { return ''; }
+}
+function guardarToken(t, lembrar) {
+  TOKEN = t || '';
+  try {
+    sessionStorage.removeItem('aniv_token'); localStorage.removeItem('aniv_token');
+    if (t) (lembrar ? localStorage : sessionStorage).setItem('aniv_token', t);
+  } catch (e) { }
+}
+
+function runPub(fn, ...args) {
+  return new Promise((ok, falha) => google.script.run.withSuccessHandler(ok).withFailureHandler(falha)[fn](...args));
+}
 function run(fn, ...args) {
-  return new Promise((ok, falha) => {
-    google.script.run.withSuccessHandler(ok).withFailureHandler(falha)[fn](PIN, ...args);
+  return runPub(fn, TOKEN, ...args).catch(e => {
+    if (msgErro(e).includes('SESSAO_EXPIRADA')) { guardarToken(''); mostrarLogin('Sua sessão expirou. Entre novamente.'); }
+    throw e;
   });
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function iniciais(n) { const p = String(n).trim().split(/\s+/); return ((p[0] || '')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
+function iniciais(n) { const p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
 function msgErro(e) { return String((e && e.message) || e).replace(/^Error:\s*/, ''); }
+function normalizar(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function avatar(f, cls) {
+  return '<div class="avatar ' + (cls || '') + '">' + (f.fotoMini ? '<img src="' + f.fotoMini + '" alt="">' : esc(iniciais(f.nome))) + '</div>';
+}
 
 function toast(texto, tipo, acao) {
   const t = document.createElement('div');
@@ -38,6 +59,47 @@ async function ocupado(btn, fn) {
   try { return await fn(); } finally { btn.disabled = false; btn.innerHTML = html; }
 }
 
+/* ================== Cores e marca da empresa ================== */
+function hexRgb(h) { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); }
+function misturar(a, b, t) { const x = hexRgb(a), y = hexRgb(b); return '#' + x.map((v, i) => ('0' + Math.round(v + (y[i] - v) * t).toString(16)).slice(-2)).join(''); }
+
+function aplicarMarca(emp) {
+  const r = document.documentElement.style;
+  const p = /^#[0-9a-f]{6}$/i.test(emp.corPrimaria) ? emp.corPrimaria : '#0E2A5A';
+  const d = /^#[0-9a-f]{6}$/i.test(emp.corDestaque) ? emp.corDestaque : '#F4C542';
+  r.setProperty('--azul', p);
+  r.setProperty('--azul2', misturar(p, '#FFFFFF', 0.25));
+  r.setProperty('--ouro', d);
+  $('#nomeEmpresa').textContent = emp.nome || 'Configure a sua empresa';
+  $('#loginEmpresa').textContent = emp.nome || 'Acesso';
+  ['#logoTopo', '#logoLogin'].forEach(s => { const i = $(s); i.hidden = !emp.logo; if (emp.logo) i.src = emp.logo; });
+  if (emp.nome) document.title = 'Aniversariantes – ' + emp.nome;
+}
+
+/* ================== Imagens ================== */
+function carregarImagem(arq) {
+  return new Promise((ok, falha) => { const img = new Image(); img.onload = () => ok(img); img.onerror = falha; img.src = URL.createObjectURL(arq); });
+}
+/** Redimensiona mantendo proporção. formato: 'image/jpeg' ou 'image/png' (mantém transparência). */
+async function redimensionar(arq, max, formato) {
+  const img = await carregarImagem(arq);
+  const r = Math.min(1, max / Math.max(img.width, img.height));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(img.width * r); cv.height = Math.round(img.height * r);
+  const ctx = cv.getContext('2d');
+  if (formato !== 'image/png') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  return cv.toDataURL(formato || 'image/jpeg', 0.88);
+}
+/** Miniatura quadrada (recorte central) para listas. */
+async function miniatura(arq, lado) {
+  const img = await carregarImagem(arq);
+  const s = Math.min(img.width, img.height);
+  const cv = document.createElement('canvas'); cv.width = cv.height = lado || 120;
+  cv.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.75);
+}
+
 /* ================== Área de transferência / compartilhamento ================== */
 function copiarTexto(txt) {
   try { if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt); return true; } } catch (e) { }
@@ -47,10 +109,8 @@ function copiarTexto(txt) {
   let ok = false; try { ok = document.execCommand('copy'); } catch (e) { }
   ta.remove(); return ok;
 }
-
 async function copiarImagem(c) {
   try {
-    // A área de transferência aceita PNG: converte o JPG
     const img = await createImageBitmap(c.blob);
     const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
     cv.getContext('2d').drawImage(img, 0, 0);
@@ -59,7 +119,6 @@ async function copiarImagem(c) {
     return true;
   } catch (e) { return false; }
 }
-
 async function compartilhar(c, texto) {
   try {
     if (navigator.canShare && navigator.canShare({ files: [c.file] })) {
@@ -69,44 +128,147 @@ async function compartilhar(c, texto) {
   } catch (e) { if (e.name === 'AbortError') return 'cancelado'; }
   return 'nao';
 }
-
 function baixar(c) {
   const a = document.createElement('a');
   a.href = c.dataUrl; a.download = c.nome || 'cartao-aniversario.jpg';
   document.body.appendChild(a); a.click(); a.remove();
 }
-
 function abrir(url) { window.open(url, '_blank', 'noopener'); }
 
-/* ================== Inicialização ================== */
+/* ================== Navegação ================== */
 document.querySelectorAll('.menu button').forEach(b => b.onclick = () => mostrarTela(b.dataset.tela));
 $('#modalFechar').onclick = fecharModal;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') fecharModal(); });
 $('#btnEntrar').onclick = entrar;
-$('#pin').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+$('#loginSenha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+$('#loginUsuario').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginSenha').focus(); });
 $('#btnNovo').onclick = () => editarFuncionario(null);
 $('#busca').addEventListener('input', renderEquipe);
+$('#btnUsuario').onclick = minhaConta;
+$('#fotosLote').onchange = e => { fotosEmLote([...e.target.files]); e.target.value = ''; };
 
 function mostrarTela(nome) {
   document.querySelectorAll('.tela').forEach(t => t.hidden = t.id !== 'tela-' + nome);
   document.querySelectorAll('.menu button').forEach(b => b.classList.toggle('ativo', b.dataset.tela === nome));
-  $('.menu').hidden = nome === 'login';
+  const logado = !['login', 'setup', 'carregando'].includes(nome);
+  $('#menu').hidden = !logado;
+  $('#btnUsuario').hidden = !logado;
   if (nome === 'equipe') carregarEquipe();
   if (nome === 'historico') carregarHistorico();
   if (nome === 'ajustes') carregarAjustes();
   window.scrollTo(0, 0);
 }
 
+function abrirModal(titulo, html) { $('#modalTitulo').textContent = titulo; $('#modalCorpo').innerHTML = html; $('#modal').hidden = false; }
+function fecharModal() { $('#modal').hidden = true; }
+
+/* ================== Inicialização, login e primeiro acesso ================== */
+async function boot() {
+  mostrarTela('carregando');
+  try {
+    ESTADO = await runPub('api_estado');
+    aplicarMarca(ESTADO.empresa);
+    if (!ESTADO.temUsuarios) return mostrarSetup();
+    if (TOKEN) return iniciar();
+    mostrarLogin();
+  } catch (e) {
+    $('#tela-carregando').innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>';
+  }
+}
+
+function mostrarLogin(aviso) {
+  mostrarTela('login');
+  $('#seloAuto').hidden = true; $('#dataHoje').textContent = '';
+  if (aviso) toast(aviso);
+  setTimeout(() => $('#loginUsuario').focus(), 50);
+}
+
 async function entrar() {
-  PIN = $('#pin').value.trim();
-  try { sessionStorage.setItem('aniv_pin', PIN); } catch (e) { }
-  iniciar();
+  const btn = $('#btnEntrar');
+  await ocupado(btn, async () => {
+    try {
+      const r = await runPub('api_login', $('#loginUsuario').value, $('#loginSenha').value);
+      guardarToken(r.token, $('#loginLembrar').checked);
+      $('#loginSenha').value = '';
+      await iniciar();
+    } catch (e) { toast(msgErro(e), 'erro'); }
+  });
+}
+
+async function sair() {
+  try { await runPub('api_logout', TOKEN); } catch (e) { }
+  guardarToken('');
+  EU = null; fecharModal(); mostrarLogin('Você saiu.');
+}
+
+function camposEmpresa(v) {
+  v = v || {};
+  const c = (k, rot, ph, tipo) => '<div><label>' + rot + '</label><input data-e="' + k + '" type="' + (tipo || 'text') + '" value="' + esc(v[k] || '') + '" placeholder="' + esc(ph || '') + '"></div>';
+  return '<label>Nome da empresa / instituição *</label><input data-e="INSTITUICAO" value="' + esc(v.INSTITUICAO || '') + '" placeholder="Ex.: Câmara Municipal de Presidente Médici">' +
+    '<div class="grade2">' + c('EMPRESA_CNPJ', 'CNPJ', '00.000.000/0000-00') + c('EMPRESA_CIDADE', 'Cidade – UF', 'Presidente Médici – RO') + '</div>' +
+    c('EMPRESA_ENDERECO', 'Endereço', 'Rua, número, bairro') +
+    '<div class="grade2">' + c('EMPRESA_TELEFONE', 'Telefone', '(69) 0000-0000', 'tel') + c('EMPRESA_EMAIL', 'E-mail', 'contato@…', 'email') + '</div>' +
+    '<div class="grade2">' + c('EMPRESA_SITE', 'Site', 'www.…') + c('EMPRESA_INSTAGRAM', 'Instagram', '@empresa') + '</div>' +
+    '<label>Cores</label><div class="cores">' +
+    '<label><input type="color" data-e="COR_PRIMARIA" value="' + esc(v.COR_PRIMARIA || '#0E2A5A') + '"> Principal</label>' +
+    '<label><input type="color" data-e="COR_DESTAQUE" value="' + esc(v.COR_DESTAQUE || '#F4C542') + '"> Destaque</label></div>';
+}
+function lerCamposEmpresa(raiz) {
+  const o = {};
+  raiz.querySelectorAll('[data-e]').forEach(el => o[el.dataset.e] = el.value);
+  return o;
+}
+function blocoLogo(id, url) {
+  return '<div class="logo-edit"><div class="prev" id="' + id + 'Prev" style="' + (url ? 'background-image:url(' + url + ')' : '') + '">' + (url ? '' : '<i class="fa-solid fa-shield-halved"></i>') + '</div><div>' +
+    '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-upload"></i> Enviar logo / brasão<input type="file" id="' + id + 'Arq" accept="image/*" hidden></label> ' +
+    '<button type="button" class="btn btn-perigo btn-peq" id="' + id + 'Rem">Remover</button>' +
+    '<p class="sub">PNG com fundo transparente fica melhor.</p></div></div>';
+}
+function ligarLogo(id, aoMudar) {
+  const prev = $('#' + id + 'Prev');
+  const mostrar = u => { prev.style.backgroundImage = u ? 'url(' + u + ')' : ''; prev.innerHTML = u ? '' : '<i class="fa-solid fa-shield-halved"></i>'; };
+  $('#' + id + 'Arq').onchange = async e => {
+    const arq = e.target.files[0]; if (!arq) return;
+    try { const u = await redimensionar(arq, 600, 'image/png'); mostrar(u); aoMudar(u, false); }
+    catch (er) { toast('Não foi possível ler essa imagem.', 'erro'); }
+  };
+  $('#' + id + 'Rem').onclick = () => { mostrar(''); aoMudar('', true); };
+}
+
+function mostrarSetup() {
+  mostrarTela('setup');
+  let logo = '';
+  $('#setupForm').innerHTML =
+    '<h4 class="sec">1. Empresa</h4>' + blocoLogo('sLogo', '') + camposEmpresa(ESTADO.preencher || {}) +
+    '<h4 class="sec">2. Administrador</h4>' +
+    '<div class="grade2"><div><label>Seu nome</label><input id="sNome" placeholder="Nome completo"></div>' +
+    '<div><label>Usuário (login) *</label><input id="sUsuario" autocapitalize="none" placeholder="ex.: rh ou adilton"></div></div>' +
+    '<div class="grade2"><div><label>Senha * (mín. 6)</label><input type="password" id="sSenha" autocomplete="new-password"></div>' +
+    '<div><label>Repita a senha *</label><input type="password" id="sSenha2" autocomplete="new-password"></div></div>' +
+    '<button class="btn btn-prim" id="sSalvar" style="width:100%;margin-top:16px;padding:14px"><i class="fa-solid fa-check"></i> Concluir e entrar</button>' +
+    '<p class="dica" style="text-align:center">Isso cria as pastas no Drive e o modelo do cartão. Pode levar uns 30 segundos.</p>';
+  ligarLogo('sLogo', (u) => logo = u);
+  $('#setupForm').querySelectorAll('input[type=color]').forEach(i => i.oninput = () => aplicarMarca(Object.assign({}, ESTADO.empresa, { corPrimaria: $('[data-e=COR_PRIMARIA]').value, corDestaque: $('[data-e=COR_DESTAQUE]').value })));
+  $('#sSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    if ($('#sSenha').value !== $('#sSenha2').value) return toast('As senhas não conferem.', 'erro');
+    const d = Object.assign(lerCamposEmpresa($('#setupForm')), { nome: $('#sNome').value, usuario: $('#sUsuario').value, senha: $('#sSenha').value });
+    try {
+      const r = await runPub('api_primeiroAcesso', d, logo || null);
+      guardarToken(r.token, false);
+      ESTADO = await runPub('api_estado');
+      aplicarMarca(ESTADO.empresa);
+      toast('Tudo pronto! Bem-vindo(a) ✅', 'ok');
+      iniciar();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
 }
 
 async function iniciar() {
   try {
     DADOS = await run('api_inicio');
-    $('#instituicao').textContent = DADOS.instituicao;
+    EU = DADOS.usuario;
+    $('#nomeUsuario').textContent = EU.nome.split(' ')[0];
+    document.querySelector('.menu [data-tela=ajustes]').hidden = EU.perfil !== 'ADMIN';
     $('#dataHoje').textContent = DADOS.dataHoje;
     const selo = $('#seloAuto');
     selo.hidden = false;
@@ -116,16 +278,29 @@ async function iniciar() {
     renderHoje();
     renderProximos();
   } catch (e) {
-    const m = msgErro(e);
-    if (m.includes('SENHA_INVALIDA')) {
-      mostrarTela('login');
-      if (PIN) toast('Senha incorreta.', 'erro');
-    } else if (m.includes('NAO_CONFIGURADO')) {
-      $('#listaHoje').innerHTML = '<div class="vazio"><i class="fa-solid fa-screwdriver-wrench"></i>Sistema ainda não configurado.<br>Na planilha, use o menu <b>🎂 Aniversários → Configurar sistema</b>.</div>';
-    } else {
-      $('#listaHoje').innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(m) + '</div>';
-    }
+    if (!msgErro(e).includes('SESSAO_EXPIRADA')) { mostrarTela('hoje'); $('#listaHoje').innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>'; }
   }
+}
+
+async function recarregarDados() {
+  try { DADOS = await run('api_inicio'); renderProximos(); } catch (e) { }
+}
+
+function minhaConta() {
+  abrirModal('Minha conta',
+    '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub">Usuário: ' + esc(EU.usuario) + '</span></p>' +
+    '<h4 class="sec">Trocar senha</h4>' +
+    '<label>Senha atual</label><input type="password" id="mAtual" autocomplete="current-password">' +
+    '<div class="grade2"><div><label>Nova senha</label><input type="password" id="mNova" autocomplete="new-password"></div>' +
+    '<div><label>Repita</label><input type="password" id="mNova2" autocomplete="new-password"></div></div>' +
+    '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-perigo" id="mSair"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>' +
+    '<button class="btn btn-prim" id="mSalvar" style="flex:1"><i class="fa-solid fa-key"></i> Salvar nova senha</button></div>');
+  $('#mSair').onclick = sair;
+  $('#mSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    if ($('#mNova').value !== $('#mNova2').value) return toast('As senhas não conferem.', 'erro');
+    try { await run('api_trocarSenha', $('#mAtual').value, $('#mNova').value); toast('Senha alterada ✅', 'ok'); fecharModal(); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  });
 }
 
 /* ================== HOJE ================== */
@@ -135,6 +310,7 @@ function chip(rotulo, st) {
   const ic = st === 'ERRO' ? 'fa-xmark' : 'fa-check';
   return '<span class="chip ' + cls + '"><i class="fa-solid ' + ic + '"></i> ' + rotulo + (st === 'MANUAL' ? ' (manual)' : st === 'ERRO' ? ' – erro' : '') + '</span>';
 }
+function chips(ev) { ev = ev || {}; return chip('WhatsApp', ev.WHATSAPP) + chip('Grupo', ev.GRUPO) + chip('Instagram', ev.INSTAGRAM) + chip('Facebook', ev.FACEBOOK); }
 
 function renderHoje() {
   const box = $('#listaHoje');
@@ -146,28 +322,27 @@ function renderHoje() {
   }
   const api = DADOS.apiAtiva;
   box.innerHTML = (DADOS.hoje.length > 1 && api ? '<button class="btn btn-tudo" id="btnTodos" style="margin-bottom:14px"><i class="fa-solid fa-paper-plane"></i> Enviar para todos os aniversariantes de hoje</button>' : '') +
-    DADOS.hoje.map(f => {
-      const ev = f.enviados || {};
-      return '<div class="aniv" data-id="' + esc(f.id) + '">' +
-        '<div><div class="cartao-img" id="img-' + esc(f.id) + '"><div class="spin"></div>Gerando cartão…</div>' +
-        '<div class="acoes-extra"><button class="btn btn-sec btn-peq" data-acao="baixar"><i class="fa-solid fa-download"></i> Baixar</button>' +
-        '<button class="btn btn-sec btn-peq" data-acao="refazer"><i class="fa-solid fa-rotate"></i> Refazer cartão</button></div></div>' +
-        '<div>' +
-        '<h3>🎂 ' + esc(f.nome) + '</h3>' +
-        '<div class="sub">' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + '</div>' +
-        '<div class="chips">' + chip('WhatsApp', ev.WHATSAPP) + chip('Grupo', ev.GRUPO) + chip('Instagram', ev.INSTAGRAM) + chip('Facebook', ev.FACEBOOK) + '</div>' +
-        (api ? '<button class="btn btn-tudo" data-acao="tudo"><i class="fa-solid fa-paper-plane"></i> Enviar no WhatsApp dele(a) + grupo</button>' : '') +
-        '<label>Mensagem pessoal</label><textarea class="msg-p">' + esc(f.msgPessoal) + '</textarea>' +
-        '<details><summary>Mensagem para o grupo</summary><textarea class="msg-g">' + esc(f.msgGrupo) + '</textarea></details>' +
-        '<div class="acoes">' +
-        '<button class="btn btn-whats" data-acao="whats"' + (f.whatsappNorm ? '' : ' title="Sem WhatsApp cadastrado"') + '><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' +
-        '<button class="btn btn-grupo" data-acao="grupo"><i class="fa-solid fa-users"></i> Grupo</button>' +
-        '<button class="btn btn-insta" data-acao="insta"' + (f.instagram ? '' : ' disabled title="Sem Instagram cadastrado"') + '><i class="fa-brands fa-instagram"></i> Instagram</button>' +
-        '<button class="btn btn-face" data-acao="face"' + (f.facebook ? '' : ' disabled title="Sem Facebook cadastrado"') + '><i class="fa-brands fa-facebook-messenger"></i> Facebook</button>' +
-        '</div>' +
-        (api ? '' : '<p class="sub" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Envio manual: o app abre a conversa e deixa o cartão pronto para colar/compartilhar. Para envio em 1 clique e automático, configure a API em Ajustes.</p>') +
-        '</div></div>';
-    }).join('');
+    DADOS.hoje.map(f =>
+      '<div class="aniv" data-id="' + esc(f.id) + '">' +
+      '<div><div class="cartao-img" id="img-' + esc(f.id) + '"><div class="spin"></div>Gerando cartão…</div>' +
+      '<div class="acoes-extra"><button class="btn btn-sec btn-peq" data-acao="baixar"><i class="fa-solid fa-download"></i> Baixar</button>' +
+      '<button class="btn btn-sec btn-peq" data-acao="refazer"><i class="fa-solid fa-rotate"></i> Refazer cartão</button></div></div>' +
+      '<div>' +
+      '<div style="display:flex;gap:12px;align-items:center">' + avatar(f, 'grande') + '<div><h3>🎂 ' + esc(f.nome) + '</h3>' +
+      '<div class="sub">' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + '</div></div></div>' +
+      '<div class="chips" style="margin-top:8px">' + chips(f.enviados) + '</div>' +
+      (f.temFoto ? '' : '<p class="sub"><i class="fa-solid fa-camera"></i> Sem foto: o cartão sai com as iniciais. Adicione a foto em Equipe e clique em "Refazer cartão".</p>') +
+      (api ? '<button class="btn btn-tudo" data-acao="tudo"><i class="fa-solid fa-paper-plane"></i> Enviar no WhatsApp dele(a) + grupo</button>' : '') +
+      '<label>Mensagem pessoal</label><textarea class="msg-p">' + esc(f.msgPessoal) + '</textarea>' +
+      '<details><summary>Mensagem para o grupo</summary><textarea class="msg-g">' + esc(f.msgGrupo) + '</textarea></details>' +
+      '<div class="acoes">' +
+      '<button class="btn btn-whats" data-acao="whats"' + (f.whatsappNorm ? '' : ' title="Sem WhatsApp cadastrado"') + '><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' +
+      '<button class="btn btn-grupo" data-acao="grupo"><i class="fa-solid fa-users"></i> Grupo</button>' +
+      '<button class="btn btn-insta" data-acao="insta"' + (f.instagram ? '' : ' disabled title="Sem Instagram cadastrado"') + '><i class="fa-brands fa-instagram"></i> Instagram</button>' +
+      '<button class="btn btn-face" data-acao="face"' + (f.facebook ? '' : ' disabled title="Sem Facebook cadastrado"') + '><i class="fa-brands fa-facebook-messenger"></i> Facebook</button>' +
+      '</div>' +
+      (api ? '' : '<p class="sub" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Envio manual: o app abre a conversa e deixa o cartão pronto para colar/compartilhar. Para envio em 1 clique e automático, configure a API em Ajustes.</p>') +
+      '</div></div>').join('');
 
   box.querySelectorAll('.aniv').forEach(el => {
     el.querySelectorAll('[data-acao]').forEach(b => b.onclick = () => acao(el.dataset.id, b.dataset.acao, b, el));
@@ -177,11 +352,7 @@ function renderHoje() {
     try { const r = await run('api_enviarTodosAgora'); toast(r.resumo.split('\n').slice(1).join(' | ') || r.resumo, 'ok'); iniciar(); }
     catch (e) { toast(msgErro(e), 'erro'); }
   });
-  carregarCartoesEmSerie(DADOS.hoje.map(f => f.id));
-}
-
-async function carregarCartoesEmSerie(ids) {
-  for (const id of ids) await carregarCartao(id, false);
+  (async () => { for (const f of DADOS.hoje) await carregarCartao(f.id, false); })();
 }
 
 async function carregarCartao(id, forcar) {
@@ -204,7 +375,7 @@ function marcar(id, canal, st) {
   f.enviados = f.enviados || {};
   f.enviados[canal] = st;
   const el = document.querySelector('.aniv[data-id="' + id + '"] .chips');
-  if (el) el.innerHTML = chip('WhatsApp', f.enviados.WHATSAPP) + chip('Grupo', f.enviados.GRUPO) + chip('Instagram', f.enviados.INSTAGRAM) + chip('Facebook', f.enviados.FACEBOOK);
+  if (el) el.innerHTML = chips(f.enviados);
 }
 
 async function acao(id, tipo, btn, el) {
@@ -217,7 +388,7 @@ async function acao(id, tipo, btn, el) {
   if (!c) return toast('Aguarde o cartão terminar de ser gerado.');
   if (tipo === 'baixar') return baixar(c);
 
-  // ---------- ENVIO PELA API (1 clique) ----------
+  // ---------- Envio pela API (1 clique) ----------
   if (DADOS.apiAtiva && (tipo === 'tudo' || tipo === 'whats' || tipo === 'grupo')) {
     return ocupado(btn, async () => {
       const canais = tipo === 'tudo' ? ['WHATSAPP', 'GRUPO'] : [tipo === 'whats' ? 'WHATSAPP' : 'GRUPO'];
@@ -233,7 +404,7 @@ async function acao(id, tipo, btn, el) {
     });
   }
 
-  // ---------- ENVIO MANUAL ----------
+  // ---------- Envio manual ----------
   const registrar = canal => { marcar(id, canal, 'MANUAL'); run('api_registrarManual', id, canal).catch(() => { }); };
 
   if (tipo === 'whats') {
@@ -259,7 +430,7 @@ async function acao(id, tipo, btn, el) {
     }
     const copiou = await copiarImagem(c);
     if (!copiou) baixar(c);
-    if (DADOS.grupo.link) abrir(DADOS.grupo.link); else abrir('https://web.whatsapp.com/');
+    abrir(DADOS.grupo.link || 'https://web.whatsapp.com/');
     toast((copiou ? 'Cartão copiado. Cole no grupo (Ctrl+V);' : 'Cartão baixado. Anexe no grupo;') + ' depois copie a mensagem.', 'ok',
       { rotulo: 'Copiar mensagem', fn: () => { copiarTexto(msgG); registrar('GRUPO'); toast('Mensagem copiada. Cole como legenda.', 'ok'); } });
     return;
@@ -272,7 +443,7 @@ async function acao(id, tipo, btn, el) {
     if (MOVEL) {
       toast('Mensagem copiada. Escolha o ' + (tipo === 'insta' ? 'Instagram (Direct)' : 'Messenger') + ' e envie o cartão.', 'ok');
       const r = await compartilhar(c, msgP);
-      if (r === 'ok') { registrar(canal); return; }
+      if (r === 'ok') return registrar(canal);
       if (r === 'cancelado') return;
     }
     baixar(c);
@@ -286,7 +457,7 @@ async function acao(id, tipo, btn, el) {
 function renderProximos() {
   const l = DADOS.proximos;
   $('#listaProximos').innerHTML = l.length ? l.map(f =>
-    '<div class="linha"><div class="avatar">' + esc(iniciais(f.nome)) + '</div><div class="info"><b>' + esc(f.nome) + '</b><small>' +
+    '<div class="linha">' + avatar(f) + '<div class="info"><b>' + esc(f.nome) + '</b><small>' +
     esc(f.diaMes) + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) + '</small></div><div class="dias">' +
     (f.dias === 1 ? 'Amanhã' : 'em ' + f.dias + ' dias') + '</div></div>').join('')
     : '<div class="vazio"><i class="fa-regular fa-calendar"></i>Nenhum aniversário nos próximos 30 dias.</div>';
@@ -300,27 +471,26 @@ async function carregarEquipe() {
 }
 
 function renderEquipe() {
-  const q = $('#busca').value.trim().toLowerCase();
-  const l = EQUIPE.filter(f => !q || [f.nome, f.cargo, f.setor, f.apelido].join(' ').toLowerCase().includes(q));
-  $('#listaEquipe').innerHTML = l.length ? l.map(f =>
-    '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '"><div class="avatar">' + esc(iniciais(f.nome)) + '</div>' +
-    '<div class="info"><b>' + esc(f.nome) + (f.temFoto ? ' <i class="fa-solid fa-camera" style="color:#9AA5BC;font-size:.75rem"></i>' : '') + '</b><small>' +
-    esc(f.diaMes || 'sem data') + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + (f.ativo ? '' : ' · inativo') + '</small></div>' +
-    '<div style="display:flex;gap:6px;color:#9AA5BC">' + (f.whatsappNorm ? '<i class="fa-brands fa-whatsapp"></i>' : '') +
-    (f.instagram ? '<i class="fa-brands fa-instagram"></i>' : '') + (f.facebook ? '<i class="fa-brands fa-facebook"></i>' : '') + '</div></div>').join('')
-    : '<div class="vazio"><i class="fa-solid fa-users"></i>Nenhum funcionário encontrado.</div>';
+  const q = normalizar($('#busca').value);
+  const l = EQUIPE.filter(f => !q || normalizar([f.nome, f.cargo, f.setor, f.apelido].join(' ')).includes(q));
+  const semFoto = EQUIPE.filter(f => f.ativo && !f.temFoto).length;
+  $('#listaEquipe').innerHTML = (EQUIPE.length ? '<p class="sub">' + EQUIPE.length + ' colaborador(es)' + (semFoto ? ' · <b>' + semFoto + ' sem foto</b>' : '') + '</p>' : '') +
+    (l.length ? l.map(f =>
+      '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '">' + avatar(f) +
+      '<div class="info"><b>' + esc(f.nome) + '</b><small>' +
+      esc(f.diaMes || 'sem data') + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + (f.ativo ? '' : ' · inativo') + (f.temFoto ? '' : ' · <i class="fa-solid fa-camera"></i> sem foto') + '</small></div>' +
+      '<div style="display:flex;gap:6px;color:#9AA5BC">' + (f.whatsappNorm ? '<i class="fa-brands fa-whatsapp"></i>' : '') +
+      (f.instagram ? '<i class="fa-brands fa-instagram"></i>' : '') + (f.facebook ? '<i class="fa-brands fa-facebook"></i>' : '') + '</div></div>').join('')
+      : '<div class="vazio"><i class="fa-solid fa-users"></i>Nenhum colaborador encontrado.</div>');
   $('#listaEquipe').querySelectorAll('.linha').forEach(el => el.onclick = () => editarFuncionario(EQUIPE.find(f => f.id === el.dataset.id)));
 }
 
-function abrirModal(titulo, html) { $('#modalTitulo').textContent = titulo; $('#modalCorpo').innerHTML = html; $('#modal').hidden = false; }
-function fecharModal() { $('#modal').hidden = true; }
-
 function editarFuncionario(f) {
   f = f || { ativo: true };
-  let novaFoto = null, removerFoto = false;
-  abrirModal(f.id ? 'Editar funcionário' : 'Novo funcionário',
-    '<div class="foto-edit"><div class="prev" id="fPrev"><i class="fa-solid fa-user"></i></div><div>' +
-    '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-camera"></i> Escolher foto<input type="file" id="fFoto" accept="image/*" hidden></label> ' +
+  let novaFoto = null, novaMini = null, removerFoto = false;
+  abrirModal(f.id ? 'Editar colaborador' : 'Novo colaborador',
+    '<div class="foto-edit"><div class="prev" id="fPrev" style="' + (f.fotoMini ? 'background-image:url(' + f.fotoMini + ')' : '') + '">' + (f.fotoMini ? '' : '<i class="fa-solid fa-user"></i>') + '</div><div>' +
+    '<label class="btn btn-sec btn-peq" style="margin:0"><i class="fa-solid fa-camera"></i> Escolher / tirar foto<input type="file" id="fFoto" accept="image/*" hidden></label> ' +
     '<button class="btn btn-perigo btn-peq" id="fSemFoto" type="button">Remover</button>' +
     '<p class="sub">Foto de rosto, de preferência quadrada.</p></div></div>' +
     '<label>Nome completo *</label><input id="fNome" value="' + esc(f.nome) + '">' +
@@ -339,15 +509,15 @@ function editarFuncionario(f) {
 
   const prev = $('#fPrev');
   const mostrarPrev = url => { prev.style.backgroundImage = url ? 'url(' + url + ')' : ''; prev.innerHTML = url ? '' : '<i class="fa-solid fa-user"></i>'; };
-  if (f.id && f.temFoto) run('api_foto', f.id).then(u => { if (!novaFoto && !removerFoto) mostrarPrev(u); }).catch(() => { });
+  if (f.id && f.temFoto && !f.fotoMini) run('api_foto', f.id).then(u => { if (!novaFoto && !removerFoto) mostrarPrev(u); }).catch(() => { });
 
   $('#fFoto').onchange = async e => {
     const arq = e.target.files[0];
     if (!arq) return;
-    try { novaFoto = await redimensionar(arq, 900); removerFoto = false; mostrarPrev(novaFoto); }
+    try { novaFoto = await redimensionar(arq, 900); novaMini = await miniatura(arq, 120); removerFoto = false; mostrarPrev(novaFoto); }
     catch (er) { toast('Não foi possível ler essa imagem.', 'erro'); }
   };
-  $('#fSemFoto').onclick = () => { novaFoto = null; removerFoto = true; mostrarPrev(null); };
+  $('#fSemFoto').onclick = () => { novaFoto = null; novaMini = null; removerFoto = true; mostrarPrev(null); };
 
   $('#fSalvar').onclick = e => ocupado(e.currentTarget, async () => {
     const d = {
@@ -356,35 +526,52 @@ function editarFuncionario(f) {
       instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked
     };
     try {
-      await run('api_salvarFuncionario', d, novaFoto, removerFoto);
-      toast('Salvo ✅', 'ok'); fecharModal(); carregarEquipe(); iniciarSilencioso();
+      await run('api_salvarFuncionario', d, novaFoto, novaMini, removerFoto);
+      toast('Salvo ✅', 'ok'); fecharModal(); carregarEquipe(); recarregarDados();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
   if (f.id) $('#fExcluir').onclick = e => {
     if (!confirm('Excluir ' + f.nome + ' da lista? Esta ação não pode ser desfeita.')) return;
     ocupado(e.currentTarget, async () => {
-      try { await run('api_excluirFuncionario', f.id); toast('Excluído.', 'ok'); fecharModal(); carregarEquipe(); iniciarSilencioso(); }
+      try { await run('api_excluirFuncionario', f.id); toast('Excluído.', 'ok'); fecharModal(); carregarEquipe(); recarregarDados(); }
       catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
 }
 
-async function iniciarSilencioso() {
-  try { DADOS = await run('api_inicio'); renderProximos(); } catch (e) { }
+/* ---------- Fotos em lote ---------- */
+function acharColaborador(nomeArquivo) {
+  const k = normalizar(nomeArquivo.replace(/\.[^.]+$/, ''));
+  if (!k) return null;
+  return EQUIPE.find(f => normalizar(f.nome) === k)
+    || EQUIPE.find(f => f.apelido && normalizar(f.apelido) === k)
+    || EQUIPE.find(f => { const p = normalizar(f.nome).split(' '); return (p[0] + ' ' + p[p.length - 1]) === k; })
+    || (EQUIPE.filter(f => normalizar(f.nome).startsWith(k + ' ')).length === 1 ? EQUIPE.find(f => normalizar(f.nome).startsWith(k + ' ')) : null);
 }
 
-function redimensionar(arq, max) {
-  return new Promise((ok, falha) => {
-    const img = new Image();
-    img.onload = () => {
-      const r = Math.min(1, max / Math.max(img.width, img.height));
-      const cv = document.createElement('canvas');
-      cv.width = Math.round(img.width * r); cv.height = Math.round(img.height * r);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      ok(cv.toDataURL('image/jpeg', 0.88));
-    };
-    img.onerror = falha;
-    img.src = URL.createObjectURL(arq);
+async function fotosEmLote(arquivos) {
+  if (!arquivos.length) return;
+  if (!EQUIPE.length) return toast('Cadastre os colaboradores antes de enviar as fotos.', 'erro');
+  const itens = arquivos.map(a => ({ arq: a, url: URL.createObjectURL(a), alvo: (acharColaborador(a.name) || {}).id || '' }));
+  const opcoes = sel => '<option value="">— ignorar —</option>' + EQUIPE.map(f => '<option value="' + esc(f.id) + '"' + (f.id === sel ? ' selected' : '') + '>' + esc(f.nome) + '</option>').join('');
+  abrirModal('Fotos em lote (' + itens.length + ')',
+    '<p class="sub">Confira quem é cada foto. As que não foram reconhecidas pelo nome do arquivo ficam como "ignorar". Escolha manualmente.</p>' +
+    '<table class="lote">' + itens.map((it, i) => '<tr><td><img src="' + it.url + '"></td><td><small>' + esc(it.arq.name) + '</small><br><select data-i="' + i + '">' + opcoes(it.alvo) + '</select></td><td id="st' + i + '"></td></tr>').join('') + '</table>' +
+    '<button class="btn btn-prim" id="loteEnviar" style="width:100%;margin-top:14px"><i class="fa-solid fa-upload"></i> Enviar fotos</button>');
+  $('#modalCorpo').querySelectorAll('select[data-i]').forEach(s => s.onchange = () => itens[+s.dataset.i].alvo = s.value);
+  $('#loteEnviar').onclick = e => ocupado(e.currentTarget, async () => {
+    let ok = 0;
+    for (let i = 0; i < itens.length; i++) {
+      const it = itens[i], st = $('#st' + i);
+      if (!it.alvo) { st.innerHTML = '<span class="sub">—</span>'; continue; }
+      st.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+      try {
+        await run('api_salvarFoto', it.alvo, await redimensionar(it.arq, 900), await miniatura(it.arq, 120));
+        st.innerHTML = '<i class="fa-solid fa-check" style="color:#11793F"></i>'; ok++;
+      } catch (er) { st.innerHTML = '<i class="fa-solid fa-xmark" style="color:#E5484D" title="' + esc(msgErro(er)) + '"></i>'; }
+    }
+    toast(ok + ' foto(s) enviada(s) ✅', 'ok');
+    carregarEquipe(); recarregarDados();
   });
 }
 
@@ -397,17 +584,16 @@ async function carregarHistorico() {
     const nomes = { WHATSAPP: 'WhatsApp', GRUPO: 'Grupo', INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', CARTAO: 'Cartão' };
     box.innerHTML = l.length ? l.map(h => '<div class="hist ' + esc(h.status) + '"><b>' + esc(h.nome) + '</b> · ' + esc(nomes[h.canal] || h.canal) +
       ' · ' + esc(h.status === 'ENVIADO' ? 'Enviado' : h.status === 'MANUAL' ? 'Manual' : 'Erro') +
-      '<small>' + esc(h.data) + (h.status === 'ERRO' ? ' — ' + esc(h.detalhe) : '') + '</small></div>').join('')
+      '<small>' + esc(h.data) + (h.usuario ? ' · por ' + esc(h.usuario) : '') + (h.status === 'ERRO' ? ' — ' + esc(h.detalhe) : '') + '</small></div>').join('')
       : '<div class="vazio"><i class="fa-solid fa-clock-rotate-left"></i>Nenhum envio registrado ainda.</div>';
   } catch (e) { box.innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
 }
 
-/* ================== AJUSTES ================== */
-let AJ = null;
+/* ================== AJUSTES (administrador) ================== */
 async function carregarAjustes() {
   const box = $('#ajustes');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
-  try { AJ = await run('api_getAjustes'); renderAjustes(); }
+  try { AJ = await run('api_getAjustes'); renderAjustes(); carregarUsuarios(); }
   catch (e) { box.innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
 }
 
@@ -423,38 +609,55 @@ function sel(k, rotulo, ops) {
 }
 
 function renderAjustes() {
+  const v = {};
+  Object.keys(AJ.config).forEach(k => v[k] = AJ.config[k].valor);
   const msgs = t => (AJ.mensagens[t] || []).map(m => msgItem(t, m)).join('');
   $('#ajustes').innerHTML =
-    // Automático
-    '<div class="painel"><h3><i class="fa-solid fa-robot"></i> Envio automático</h3>' +
-    '<p class="dica">Todo dia, no horário escolhido, o sistema gera o cartão de cada aniversariante e envia pelo WhatsApp para a pessoa e para o grupo. Precisa da API do WhatsApp configurada (abaixo). Instagram e Facebook não permitem envio automático de mensagens para pessoas: nesses dois, o envio é pelo botão.</p>' +
-    '<div class="grade2">' + sel('ENVIAR_PESSOAL', 'Enviar no WhatsApp do aniversariante', [['SIM', 'Sim'], ['NAO', 'Não']]) +
-    sel('ENVIAR_GRUPO', 'Enviar no grupo', [['SIM', 'Sim'], ['NAO', 'Não']]) + '</div>' +
-    sel('HORA_ENVIO', 'Horário do envio', Array.from({ length: 24 }, (_, h) => [String(h), (h < 10 ? '0' : '') + h + ':00'])) +
-    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
-    '<button class="btn ' + (AJ.autoAtivo ? 'btn-perigo' : 'btn-prim') + '" id="btnAuto"><i class="fa-solid fa-power-off"></i> ' + (AJ.autoAtivo ? 'Desativar automático' : 'Ativar automático') + '</button>' +
-    '<span class="chip ' + (AJ.autoAtivo ? 'ok' : '') + '" style="align-self:center">' + (AJ.autoAtivo ? 'Ativo' : 'Desligado') + '</span></div></div>' +
+    // Empresa
+    '<div class="painel" id="pEmpresa"><h3><i class="fa-solid fa-building"></i> Empresa</h3>' +
+    '<p class="dica">O logo/brasão aparece no topo do app, na tela de login e no rodapé do cartão.</p>' +
+    blocoLogo('aLogo', AJ.logo) +
+    camposEmpresa(v).replace(/data-e=/g, 'data-k=') +
+    '<p class="dica">Mudou as cores? Depois de salvar, clique em <b>Aplicar cores no cartão</b> (em Cartão).</p></div>' +
+
+    // Cartão
+    '<div class="painel"><h3><i class="fa-regular fa-image"></i> Cartão</h3>' +
+    campo('FRASE_CARTAO', 'Frase do cartão') +
+    '<p class="dica">Para ajustes finos (fundo, fonte, posição), edite o modelo no Google Slides. Mantenha os textos {{NOME}}, {{CARGO}}, {{FRASE}}, {{INSTITUICAO}}, {{DATA}} e as caixas "FOTO" e "LOGO". Outros textos disponíveis: {{CIDADE}}, {{SITE}}, {{TELEFONE}}, {{INSTAGRAM}}, {{SETOR}}.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (AJ.modeloUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.modeloUrl) + '" target="_blank"><i class="fa-solid fa-pen-to-square"></i> Editar modelo no Slides</a>' : '') +
+    '<button class="btn btn-sec btn-peq" id="btnRecriar"><i class="fa-solid fa-palette"></i> Aplicar cores no cartão (recria o modelo)</button>' +
+    (AJ.pastaUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.pastaUrl) + '" target="_blank"><i class="fa-brands fa-google-drive"></i> Pasta no Drive</a>' : '') + '</div></div>' +
+
+    // Usuários
+    '<div class="painel"><h3><i class="fa-solid fa-user-shield"></i> Usuários</h3>' +
+    '<p class="dica"><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.</p>' +
+    '<div id="listaUsuarios"><div class="carregando"><div class="spin"></div></div></div>' +
+    '<button class="btn btn-sec btn-peq" id="btnNovoUsuario"><i class="fa-solid fa-user-plus"></i> Novo usuário</button></div>' +
 
     // Mensagens
     '<div class="painel"><h3><i class="fa-regular fa-message"></i> Mensagens</h3>' +
     '<p class="dica">Cadastre quantos modelos quiser: o sistema escolhe um para cada pessoa, variando de um ano para o outro. Variáveis (toque para copiar):</p>' +
-    '<div class="vars">' + ['{primeiro_nome}', '{nome}', '{cargo}', '{setor}', '{instituicao}', '{data}'].map(v => '<code>' + v + '</code>').join('') + '</div>' +
+    '<div class="vars">' + ['{primeiro_nome}', '{nome}', '{cargo}', '{setor}', '{empresa}', '{cidade}', '{data}'].map(x => '<code>' + x + '</code>').join('') + '</div>' +
     '<label style="margin-top:12px">Mensagens pessoais (para o aniversariante)</label><div id="msgPESSOAL">' + msgs('PESSOAL') + '</div>' +
     '<button class="btn btn-sec btn-peq" data-add="PESSOAL"><i class="fa-solid fa-plus"></i> Adicionar</button>' +
     '<label style="margin-top:14px">Mensagens para o grupo</label><div id="msgGRUPO">' + msgs('GRUPO') + '</div>' +
     '<button class="btn btn-sec btn-peq" data-add="GRUPO"><i class="fa-solid fa-plus"></i> Adicionar</button>' +
     '<div style="margin-top:12px"><button class="btn btn-prim" id="btnSalvarMsgs"><i class="fa-solid fa-floppy-disk"></i> Salvar mensagens</button></div></div>' +
 
-    // Cartão
-    '<div class="painel"><h3><i class="fa-regular fa-image"></i> Cartão</h3>' +
-    campo('INSTITUICAO', 'Nome da instituição') + campo('FRASE_CARTAO', 'Frase do cartão') +
-    '<p class="dica">O visual do cartão (cores, fundo, logotipo da Câmara) é editado no Google Slides. Mantenha os textos {{NOME}}, {{CARGO}}, {{FRASE}}, {{INSTITUICAO}}, {{DATA}} e a caixa da foto.</p>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (AJ.modeloUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.modeloUrl) + '" target="_blank"><i class="fa-solid fa-pen-to-square"></i> Editar modelo no Slides</a>' : '') +
-    '<button class="btn btn-sec btn-peq" id="btnRecriar"><i class="fa-solid fa-wand-magic-sparkles"></i> Recriar modelo padrão</button></div></div>' +
+    // Automático
+    '<div class="painel"><h3><i class="fa-solid fa-robot"></i> Envio automático</h3>' +
+    '<p class="dica">Todo dia, no horário escolhido, o sistema gera o cartão e envia pelo WhatsApp para a pessoa e para o grupo. Precisa da API do WhatsApp (abaixo). Instagram e Facebook não permitem envio automático: nesses, o envio é pelo botão.</p>' +
+    '<div class="grade2">' + sel('ENVIAR_PESSOAL', 'Enviar no WhatsApp do aniversariante', [['SIM', 'Sim'], ['NAO', 'Não']]) +
+    sel('ENVIAR_GRUPO', 'Enviar no grupo', [['SIM', 'Sim'], ['NAO', 'Não']]) + '</div>' +
+    sel('HORA_ENVIO', 'Horário do envio', Array.from({ length: 24 }, (_, h) => [String(h), (h < 10 ? '0' : '') + h + ':00'])) +
+    campo('EMAIL_RH', 'E-mail para o resumo diário (opcional)', { tipo: 'email', ph: 'rh@…' }) +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">' +
+    '<button class="btn ' + (AJ.autoAtivo ? 'btn-perigo' : 'btn-prim') + '" id="btnAuto"><i class="fa-solid fa-power-off"></i> ' + (AJ.autoAtivo ? 'Desativar automático' : 'Ativar automático') + '</button>' +
+    '<span class="chip ' + (AJ.autoAtivo ? 'ok' : '') + '" style="align-self:center">' + (AJ.autoAtivo ? 'Ativo' : 'Desligado') + '</span></div></div>' +
 
     // WhatsApp API
     '<div class="painel"><h3><i class="fa-brands fa-whatsapp"></i> WhatsApp (envio em 1 clique e automático)</h3>' +
-    '<p class="dica">Conecte um número de WhatsApp (de preferência um número do RH) a um serviço de API: <b>Evolution API</b> (gratuita, instalada no seu servidor) ou <b>Z-API</b> (paga, pronta para usar). Sem API, os botões funcionam no modo manual.</p>' +
+    '<p class="dica">Conecte um número de WhatsApp a uma API: <b>Evolution API</b> (gratuita, no seu servidor) ou <b>Z-API</b> (paga, pronta). Sem API, os botões funcionam no modo manual.</p>' +
     sel('API_PROVEDOR', 'Provedor', [['NENHUM', 'Nenhum (modo manual)'], ['EVOLUTION', 'Evolution API'], ['ZAPI', 'Z-API']]) +
     campo('API_URL', 'URL do servidor (só Evolution)', { ph: 'https://api.seudominio.com.br' }) +
     '<div class="grade2">' + campo('API_INSTANCIA', 'Instância (Evolution) / ID da instância (Z-API)') + campo('API_TOKEN', 'API Key (Evolution) / Token (Z-API)', { tipo: 'password' }) + '</div>' +
@@ -464,15 +667,20 @@ function renderAjustes() {
     '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
     '<button class="btn btn-sec btn-peq" id="btnGrupos"><i class="fa-solid fa-list"></i> Listar grupos</button>' +
     '<button class="btn btn-sec btn-peq" id="btnTeste"><i class="fa-solid fa-vial"></i> Enviar teste</button></div>' +
-    '<div id="listaGrupos"></div><p class="dica">Salve os ajustes antes de listar grupos ou testar.</p></div>' +
+    '<div id="listaGrupos"></div><p class="dica">Salve os ajustes antes de listar grupos ou testar. Para apagar um token, digite "-" e salve.</p></div>' +
 
-    // Segurança
-    '<div class="painel"><h3><i class="fa-solid fa-shield-halved"></i> Acesso e avisos</h3>' +
-    campo('SENHA_ACESSO', 'Senha para abrir o app (digite "-" para remover)', { tipo: 'password' }) +
-    campo('EMAIL_RH', 'E-mail do RH para resumo diário', { tipo: 'email', ph: 'rh@…' }) +
-    '<p class="dica"><a href="' + esc(AJ.planilhaUrl) + '" target="_blank">Abrir a planilha</a> (cadastro em massa, histórico completo).</p></div>' +
+    '<p class="dica" style="text-align:center"><a href="' + esc(AJ.planilhaUrl) + '" target="_blank">Abrir a planilha</a> (cadastro em massa e histórico completo)</p>' +
+    '<button class="btn btn-prim" id="btnSalvarAj" style="width:100%;padding:14px;margin-bottom:20px;position:sticky;bottom:78px"><i class="fa-solid fa-floppy-disk"></i> Salvar ajustes</button>';
 
-    '<button class="btn btn-prim" id="btnSalvarAj" style="width:100%;padding:14px;margin-bottom:20px"><i class="fa-solid fa-floppy-disk"></i> Salvar ajustes</button>';
+  ligarLogo('aLogo', async (u, remover) => {
+    try {
+      const r = await run('api_salvarLogo', remover ? null : u, !!remover);
+      ESTADO.empresa.logo = r.logo; aplicarMarca(ESTADO.empresa);
+      toast(remover ? 'Logo removido.' : 'Logo salvo ✅ Clique em "Refazer cartão" para atualizar os cartões de hoje.', 'ok');
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  $('#ajustes').querySelectorAll('input[type=color]').forEach(i => i.oninput = () => aplicarMarca(Object.assign({}, ESTADO.empresa, {
+    corPrimaria: $('[data-k=COR_PRIMARIA]').value, corDestaque: $('[data-k=COR_DESTAQUE]').value })));
 
   document.querySelectorAll('.vars code').forEach(c => c.onclick = () => { copiarTexto(c.textContent); toast('Copiado: ' + c.textContent); });
   document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
@@ -484,21 +692,28 @@ function renderAjustes() {
   $('#btnSalvarMsgs').onclick = e => ocupado(e.currentTarget, async () => {
     const m = { PESSOAL: [], GRUPO: [] };
     document.querySelectorAll('.msg-item textarea').forEach(t => m[t.dataset.tipo].push(t.value));
-    try { await run('api_salvarMensagens', m); toast('Mensagens salvas ✅', 'ok'); iniciarSilencioso(); }
+    try { await run('api_salvarMensagens', m); toast('Mensagens salvas ✅', 'ok'); }
     catch (er) { toast(msgErro(er), 'erro'); }
   });
 
-  $('#btnSalvarAj').onclick = e => ocupado(e.currentTarget, salvarAjustes);
+  $('#btnSalvarAj').onclick = e => ocupado(e.currentTarget, async () => {
+    try { await salvarAjustes(false); } catch (er) { toast(msgErro(er), 'erro'); }
+  });
 
   $('#btnAuto').onclick = e => ocupado(e.currentTarget, async () => {
-    try { await salvarAjustes(true); const r = await run('api_automatico', !AJ.autoAtivo); toast(r.ativo ? 'Envio automático ativado ✅' : 'Envio automático desligado.', 'ok'); await carregarAjustes(); iniciar(); mostrarTela('ajustes'); }
-    catch (er) { toast(msgErro(er), 'erro'); }
+    try {
+      await salvarAjustes(true);
+      const r = await run('api_automatico', !AJ.autoAtivo);
+      toast(r.ativo ? 'Envio automático ativado ✅' : 'Envio automático desligado.', 'ok');
+      await carregarAjustes();
+      recarregarDados();
+    } catch (er) { toast(msgErro(er), 'erro'); }
   });
 
   $('#btnRecriar').onclick = e => {
-    if (!confirm('Criar um novo modelo padrão de cartão? O modelo atual será mantido no Drive como "Modelo antigo".')) return;
+    if (!confirm('Recriar o modelo do cartão com as cores atuais? Ajustes feitos à mão no Slides serão perdidos (o modelo antigo fica guardado no Drive).')) return;
     ocupado(e.currentTarget, async () => {
-      try { await run('api_recriarModelo'); toast('Novo modelo criado ✅', 'ok'); carregarAjustes(); }
+      try { await salvarAjustes(true); await run('api_recriarModelo'); toast('Modelo atualizado ✅ Use "Refazer cartão" na tela Hoje.', 'ok'); carregarAjustes(); }
       catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
@@ -506,7 +721,7 @@ function renderAjustes() {
   $('#btnGrupos').onclick = e => ocupado(e.currentTarget, async () => {
     try {
       const gs = await run('api_listarGrupos');
-      $('#listaGrupos').innerHTML = gs.length ? '<label>Toque no grupo da Câmara:</label>' + gs.map(g =>
+      $('#listaGrupos').innerHTML = gs.length ? '<label>Toque no grupo da empresa:</label>' + gs.map(g =>
         '<div class="linha" data-gid="' + esc(g.id) + '" data-gnome="' + esc(g.nome) + '"><i class="fa-solid fa-users"></i><div class="info"><b>' + esc(g.nome) + '</b><small>' + esc(g.id) + '</small></div></div>').join('')
         : '<p class="dica">Nenhum grupo encontrado nesse número.</p>';
       document.querySelectorAll('[data-gid]').forEach(el => el.onclick = () => {
@@ -526,25 +741,63 @@ function renderAjustes() {
       catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
+
+  $('#btnNovoUsuario').onclick = () => editarUsuario(null);
 }
 
 function msgItem(tipo, txt) {
   return '<div class="msg-item"><textarea data-tipo="' + tipo + '">' + esc(txt) + '</textarea><button class="btn btn-perigo btn-peq" data-rem title="Remover"><i class="fa-solid fa-xmark"></i></button></div>';
 }
-function ligarRemover() {
-  document.querySelectorAll('[data-rem]').forEach(b => b.onclick = () => b.closest('.msg-item').remove());
-}
+function ligarRemover() { document.querySelectorAll('[data-rem]').forEach(b => b.onclick = () => b.closest('.msg-item').remove()); }
 
 async function salvarAjustes(silencioso) {
   const v = {};
   document.querySelectorAll('#ajustes [data-k]').forEach(el => v[el.dataset.k] = el.value);
-  try {
-    const r = await run('api_salvarAjustes', v);
-    if (v.SENHA_ACESSO) { PIN = v.SENHA_ACESSO === '-' ? '' : v.SENHA_ACESSO; try { sessionStorage.setItem('aniv_pin', PIN); } catch (e) { } }
-    if (silencioso !== true) { toast('Ajustes salvos ✅', 'ok'); await carregarAjustes(); iniciarSilencioso().then(() => { if (DADOS) { renderHoje(); } }); }
-    return r;
-  } catch (er) { if (silencioso === true) throw er; toast(msgErro(er), 'erro'); }
+  if (!String(v.INSTITUICAO || '').trim()) throw new Error('Informe o nome da empresa.');
+  await run('api_salvarAjustes', v);
+  Object.assign(ESTADO.empresa, { nome: v.INSTITUICAO, cidade: v.EMPRESA_CIDADE, corPrimaria: v.COR_PRIMARIA, corDestaque: v.COR_DESTAQUE });
+  aplicarMarca(ESTADO.empresa);
+  if (!silencioso) { toast('Ajustes salvos ✅', 'ok'); recarregarDados(); }
 }
 
-iniciar();
+/* ---------- Usuários ---------- */
+let USUARIOS = [];
+async function carregarUsuarios() {
+  try {
+    USUARIOS = await run('api_listarUsuarios');
+    $('#listaUsuarios').innerHTML = USUARIOS.map(u =>
+      '<div class="linha' + (u.ativo ? '' : ' inativo') + '" data-u="' + esc(u.usuario) + '"><div class="avatar">' + esc(iniciais(u.nome)) + '</div>' +
+      '<div class="info"><b>' + esc(u.nome) + '<span class="perfil">' + (u.perfil === 'ADMIN' ? 'Admin' : 'Operador') + '</span></b><small>' + esc(u.usuario) +
+      (u.ativo ? '' : ' · desativado') + (u.ultimo ? ' · último acesso ' + esc(u.ultimo) : '') + '</small></div></div>').join('');
+    $('#listaUsuarios').querySelectorAll('[data-u]').forEach(el => el.onclick = () => editarUsuario(USUARIOS.find(u => u.usuario === el.dataset.u)));
+  } catch (e) { $('#listaUsuarios').innerHTML = '<p class="dica">' + esc(msgErro(e)) + '</p>'; }
+}
+
+function editarUsuario(u) {
+  const novo = !u;
+  u = u || { perfil: 'OPERADOR', ativo: true };
+  abrirModal(novo ? 'Novo usuário' : 'Editar usuário',
+    '<label>Nome</label><input id="uNome" value="' + esc(u.nome) + '">' +
+    '<label>Usuário (login)</label><input id="uLogin" autocapitalize="none" value="' + esc(u.usuario) + '"' + (novo ? '' : ' disabled') + ' placeholder="ex.: maria.rh">' +
+    '<label>Perfil</label><select id="uPerfil"><option value="OPERADOR"' + (u.perfil === 'OPERADOR' ? ' selected' : '') + '>Operador</option><option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador</option></select>' +
+    '<label>' + (novo ? 'Senha (mín. 6)' : 'Nova senha (deixe em branco para manter)') + '</label><input type="password" id="uSenha" autocomplete="new-password">' +
+    '<div class="switch-linha"><span>Ativo (pode entrar)</span><input type="checkbox" id="uAtivo" style="width:auto"' + (u.ativo ? ' checked' : '') + '></div>' +
+    '<div style="display:flex;gap:8px;margin-top:14px">' + (novo ? '' : '<button class="btn btn-perigo" id="uExcluir"><i class="fa-solid fa-trash"></i></button>') +
+    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> Salvar</button></div>');
+  $('#uSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      await run('api_salvarUsuario', { editando: !novo, usuario: $('#uLogin').value, nome: $('#uNome').value, perfil: $('#uPerfil').value, senha: $('#uSenha').value, ativo: $('#uAtivo').checked });
+      toast('Usuário salvo ✅', 'ok'); fecharModal(); carregarUsuarios();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  if (!novo) $('#uExcluir').onclick = e => {
+    if (!confirm('Excluir o usuário ' + u.usuario + '?')) return;
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_excluirUsuario', u.usuario); toast('Usuário excluído.', 'ok'); fecharModal(); carregarUsuarios(); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+
+boot();
 </script>
