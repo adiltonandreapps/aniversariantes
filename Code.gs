@@ -1,7 +1,7 @@
 /**
  * ============================================================
  *  ANIVERSARIANTES – mensagens de aniversário para empresas
- *  Google Sheets + Apps Script (Web App)  •  versão 2.1
+ *  Google Sheets + Apps Script (Web App)  •  versão 2.2
  *  Desenvolvido por Adilton Andre
  * ============================================================
  *  Arquivos: Code.gs, Index.html, Estilo.html, Script.html e
@@ -16,7 +16,7 @@
  * ============================================================
  */
 
-const VERSAO = '2.1';
+const VERSAO = '2.2';
 const ABA = { FUNC: 'Funcionarios', CFG: 'Config', MSG: 'Mensagens', LOG: 'Log', USR: 'Usuarios' };
 const CAB_FUNC = ['ID', 'Nome', 'Apelido', 'Nascimento', 'Cargo', 'Setor', 'WhatsApp',
   'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini'];
@@ -135,22 +135,65 @@ function estruturaPlanilha_() {
 
 /** Atualiza a planilha automaticamente quando sai uma versão nova do código. */
 function atualizarSeNecessario_() {
-  try { if (getConfig_().VERSAO_ESTRUTURA !== VERSAO) estruturaPlanilha_(); } catch (e) { }
+  try {
+    if (getConfig_().VERSAO_ESTRUTURA !== VERSAO) { estruturaPlanilha_(); estruturaDrive_(); }
+  } catch (e) { }
 }
 
 /** Garante as pastas no Drive e o modelo do cartão. */
+/**
+ * Garante as pastas no Drive e o modelo do cartão.
+ * Tudo fica na MESMA PASTA DA PLANILHA (ex.: pasta "App"). Se a planilha estiver
+ * solta no "Meu Drive", cria uma pasta "Aniversariantes – <empresa>".
+ * Itens criados em outro lugar por versões anteriores são movidos para cá.
+ */
 function estruturaDrive_() {
   let cfg = getConfig_();
-  if (!existe_(cfg.PASTA_RAIZ_ID)) {
-    const nome = 'Aniversariantes – ' + (cfg.INSTITUICAO || 'Empresa');
-    setConfig_('PASTA_RAIZ_ID', DriveApp.createFolder(nome).getId());
-    cfg = getConfig_();
-  }
-  const raiz = DriveApp.getFolderById(cfg.PASTA_RAIZ_ID);
+  const raiz = pastaDoSistema_(cfg);
+  if (cfg.PASTA_RAIZ_ID !== raiz.getId()) setConfig_('PASTA_RAIZ_ID', raiz.getId());
+
+  const pastasAntigas = {};
+  const trazer = (id, ehPasta) => {
+    if (!existe_(id)) return;
+    const item = ehPasta ? DriveApp.getFolderById(id) : DriveApp.getFileById(id);
+    const pais = item.getParents();
+    let jaEsta = false;
+    while (pais.hasNext()) {
+      const p = pais.next();
+      if (p.getId() === raiz.getId()) jaEsta = true; else pastasAntigas[p.getId()] = p;
+    }
+    if (!jaEsta) item.moveTo(raiz);
+  };
+  trazer(cfg.PASTA_FOTOS_ID, true);
+  trazer(cfg.PASTA_CARTOES_ID, true);
+  trazer(cfg.MODELO_SLIDES_ID, false);
+  trazer(cfg.LOGO_ID, false);
+
+  // Pastas antigas criadas pelo sistema que ficaram vazias vão para a lixeira
+  Object.keys(pastasAntigas).forEach(id => {
+    const p = pastasAntigas[id];
+    try {
+      const raizDrive = DriveApp.getRootFolder().getId();
+      if (id !== raizDrive && /^Aniversariantes/.test(p.getName()) && !p.getFiles().hasNext() && !p.getFolders().hasNext()) p.setTrashed(true);
+    } catch (e) { }
+  });
+
   if (!existe_(cfg.PASTA_FOTOS_ID)) setConfig_('PASTA_FOTOS_ID', raiz.createFolder('Fotos dos colaboradores').getId());
   if (!existe_(cfg.PASTA_CARTOES_ID)) setConfig_('PASTA_CARTOES_ID', raiz.createFolder('Cartões gerados').getId());
   cfg = getConfig_();
   if (!existe_(cfg.MODELO_SLIDES_ID)) setConfig_('MODELO_SLIDES_ID', criarModeloCartao_(raiz, cfg));
+}
+
+/** Pasta onde está a planilha (ou uma pasta própria, se a planilha estiver na raiz do Drive). */
+function pastaDoSistema_(cfg) {
+  const pais = DriveApp.getFileById(ss_().getId()).getParents();
+  const raizDrive = DriveApp.getRootFolder().getId();
+  if (pais.hasNext()) {
+    const p = pais.next();
+    if (p.getId() !== raizDrive) return p;
+  }
+  if (existe_(cfg.PASTA_RAIZ_ID) && cfg.PASTA_RAIZ_ID !== raizDrive) return DriveApp.getFolderById(cfg.PASTA_RAIZ_ID);
+  return DriveApp.createFolder('Aniversariantes – ' + (cfg.INSTITUICAO || 'Empresa'));
 }
 
 function configurarSistema() {

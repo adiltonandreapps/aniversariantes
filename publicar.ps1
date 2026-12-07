@@ -75,6 +75,11 @@ if (-not $SoGit) {
   $arqDeploy = ".deploy-id"
   $did = ""
   if (Test-Path $arqDeploy) { $did = (Get-Content $arqDeploy -Raw).Trim() }
+  # O ID da implantacao sempre comeca com "AKfy". Outro valor (ex.: ID do script) e descartado.
+  if ($did -and $did -notmatch '^AKfy[\w-]+$') {
+    Aviso "O arquivo .deploy-id tinha um ID invalido ($did). Vou procurar o correto."
+    $did = ""
+  }
 
   if (-not $did) {
     # Procura a implantacao existente (a de maior versao, ignorando @HEAD)
@@ -99,7 +104,9 @@ if (-not $SoGit) {
 
   if ($did) {
     clasp deploy -i $did -d $Mensagem
-    if ($LASTEXITCODE -eq 0) {
+    $codDeploy = $LASTEXITCODE
+    $saida = (clasp deployments 2>&1 | Out-String)
+    if ($codDeploy -eq 0 -and $saida -match [regex]::Escape($did)) {
       $url = "https://script.google.com/macros/s/$did/exec"
       Ok "App da Web atualizado (mesmo link)"
       Write-Host ""
@@ -107,7 +114,8 @@ if (-not $SoGit) {
       Write-Host ""
       try { Start-Process $url } catch { }
     } else {
-      Aviso "Nao foi possivel atualizar a implantacao. Me envie um print desta tela."
+      Remove-Item $arqDeploy -ErrorAction SilentlyContinue
+      Aviso "Nao foi possivel atualizar a implantacao. Rode o script de novo; se repetir, me envie um print desta tela."
     }
   } else {
     Aviso "Nao consegui encontrar nem criar a implantacao. Me envie um print desta tela."

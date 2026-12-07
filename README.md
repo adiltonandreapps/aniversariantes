@@ -35,6 +35,9 @@ App web (Google Sheets + Apps Script) para o RH enviar mensagens de aniversário
    > ⚠️ Faça o primeiro acesso logo depois de publicar: enquanto não houver usuário, quem tiver o link pode criar o administrador.
 4. Pronto. Entre com o usuário e a senha e salve o link na tela inicial do celular.
 
+### Onde ficam os arquivos
+Tudo fica **na mesma pasta da planilha** no Google Drive: fotos dos colaboradores, cartões gerados, modelo do cartão e logo. Para organizar, coloque a planilha numa pasta (ex.: `App`) **antes** do primeiro acesso. Se mudar depois, o app leva os arquivos para a pasta nova na próxima atualização.
+
 ## 2. Usuários e senhas
 - **Ajustes → Usuários**: crie logins para o pessoal do RH.
   - **Administrador**: acesso total.
