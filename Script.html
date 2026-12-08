@@ -407,30 +407,47 @@ function renderHoje() {
   }
   const api = DADOS.apiAtiva;
   box.innerHTML = (DADOS.hoje.length > 1 && api ? '<button class="btn btn-tudo" id="btnTodos" style="margin-bottom:14px"><i class="fa-solid fa-paper-plane"></i> Enviar para todos os aniversariantes de hoje</button>' : '') +
-    DADOS.hoje.map(f =>
-      '<div class="aniv" data-id="' + esc(f.id) + '">' +
-      '<div><div class="cartao-img" id="img-' + esc(f.id) + '"><div class="spin"></div>Gerando cartão…</div>' +
-      '<div class="acoes-extra"><button class="btn btn-sec btn-peq" data-acao="baixar"><i class="fa-solid fa-download"></i> Baixar</button>' +
-      '<button class="btn btn-sec btn-peq" data-acao="refazer"><i class="fa-solid fa-rotate"></i> Refazer cartão</button></div></div>' +
-      '<div>' +
-      '<div style="display:flex;gap:12px;align-items:center">' + avatar(f, 'grande') + '<div><h3>🎂 ' + esc(f.nome) + '</h3>' +
-      '<div class="sub">' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || '—') + '</div></div></div>' +
-      '<div class="chips" style="margin-top:8px">' + chips(f.enviados) + '</div>' +
-      (f.temFoto ? '' : '<p class="sub"><i class="fa-solid fa-camera"></i> Sem foto: o cartão sai com as iniciais. Adicione a foto em Equipe e clique em "Refazer cartão".</p>') +
-      (api ? '<button class="btn btn-tudo" data-acao="tudo"><i class="fa-solid fa-paper-plane"></i> Enviar no WhatsApp dele(a) + grupo</button>' : '') +
-      '<label>Mensagem pessoal</label><textarea class="msg-p">' + esc(f.msgPessoal) + '</textarea>' +
-      '<details><summary>Mensagem para o grupo</summary><textarea class="msg-g">' + esc(f.msgGrupo) + '</textarea></details>' +
-      '<div class="acoes">' +
-      '<button class="btn btn-whats" data-acao="whats"' + (f.whatsappNorm ? '' : ' title="Sem WhatsApp cadastrado"') + '><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' +
-      '<button class="btn btn-grupo" data-acao="grupo"><i class="fa-solid fa-users"></i> Grupo</button>' +
-      '<button class="btn btn-insta" data-acao="insta"' + (f.instagram ? '' : ' disabled title="Sem Instagram cadastrado"') + '><i class="fa-brands fa-instagram"></i> Instagram</button>' +
-      '<button class="btn btn-face" data-acao="face"' + (f.facebook ? '' : ' disabled title="Sem Facebook cadastrado"') + '><i class="fa-brands fa-facebook-messenger"></i> Facebook</button>' +
-      '</div>' +
-      (api ? '' : '<p class="sub" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Envio manual: o app abre a conversa e deixa o cartão pronto para colar/compartilhar. Para envio em 1 clique e automático, configure a API em Ajustes.</p>') +
-      '</div></div>').join('');
+    DADOS.hoje.map(f => {
+      const sexoTxt = { F: 'Feminino', M: 'Masculino' }[f.sexo] || 'Cores da empresa';
+      const modeloTxt = f.modelo ? 'Modelo ' + f.modelo + ' – ' + NOMES_MODELOS[f.modelo] : 'Modelo padrão';
+      const avisos = (!f.temFoto ? '<div class="aviso-linha"><i class="fa-solid fa-camera"></i><span><b>Sem foto.</b> O cartão sai com as iniciais.</span>' +
+          '<button class="btn btn-sec btn-peq" data-acao="foto"><i class="fa-solid fa-plus"></i> Adicionar foto</button></div>' : '') +
+        (!f.sexo ? '<div class="aviso-linha"><i class="fa-solid fa-venus-mars"></i><span><b>Sexo não informado.</b> Escolha para usar as cores e o "querida/querido" certos:</span>' +
+          '<span class="sexo-rapido"><button class="btn btn-sec btn-peq" data-sexo="F">Feminino</button><button class="btn btn-sec btn-peq" data-sexo="M">Masculino</button></span></div>' : '');
+      return '<div class="aniv" data-id="' + esc(f.id) + '">' +
+        '<div class="aniv-cartao"><div class="cartao-img" id="img-' + esc(f.id) + '" title="Clique para ver em tamanho grande"><div class="spin"></div>Gerando cartão…<small>pode levar alguns segundos</small></div>' +
+        '<div class="acoes-extra"><button class="btn btn-sec btn-peq" data-acao="ampliar"><i class="fa-solid fa-expand"></i> Ver</button>' +
+        '<button class="btn btn-sec btn-peq" data-acao="baixar"><i class="fa-solid fa-download"></i> Baixar</button>' +
+        '<button class="btn btn-sec btn-peq" data-acao="refazer" title="Gera o cartão de novo (depois de trocar foto, cores ou modelo)"><i class="fa-solid fa-rotate"></i> Refazer</button></div></div>' +
+        '<div class="aniv-info">' +
+        '<div class="aniv-topo">' + avatar(f, 'grande') + '<div style="min-width:0"><h3>🎂 ' + esc(f.nome) + '</h3>' +
+        '<div class="sub">' + esc([f.cargo, f.setor].filter(Boolean).join(' · ') || 'Cargo não informado') + '</div>' +
+        '<div class="sub" style="margin:2px 0 0"><i class="fa-regular fa-image"></i> ' + esc(modeloTxt) + ' · ' + esc(sexoTxt) +
+        ' · <a href="#" data-acao="editar">alterar</a></div></div></div>' +
+        '<div class="chips" style="margin-top:10px">' + (chips(f.enviados) || '<span class="chip">Ainda não enviado</span>') + '</div>' +
+        avisos +
+        (api ? '<button class="btn btn-tudo" data-acao="tudo"><i class="fa-solid fa-paper-plane"></i> Enviar no WhatsApp dele(a) + grupo</button>' : '') +
+        '<label>Mensagem pessoal <span class="sub">(pode editar antes de enviar)</span></label><textarea class="msg-p">' + esc(f.msgPessoal) + '</textarea>' +
+        '<details><summary>Mensagem para o grupo</summary><textarea class="msg-g">' + esc(f.msgGrupo) + '</textarea></details>' +
+        '<label>Enviar por</label><div class="acoes">' +
+        '<button class="btn btn-whats" data-acao="whats"' + (f.whatsappNorm ? '' : ' title="Sem WhatsApp cadastrado"') + '><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' +
+        '<button class="btn btn-grupo" data-acao="grupo"><i class="fa-solid fa-users"></i> Grupo</button>' +
+        '<button class="btn btn-insta" data-acao="insta"' + (f.instagram ? '' : ' disabled title="Sem Instagram cadastrado"') + '><i class="fa-brands fa-instagram"></i> Instagram</button>' +
+        '<button class="btn btn-face" data-acao="face"' + (f.facebook ? '' : ' disabled title="Sem Facebook cadastrado"') + '><i class="fa-brands fa-facebook-messenger"></i> Facebook</button>' +
+        '</div>' +
+        (api ? '' : '<p class="sub" style="margin-top:10px"><i class="fa-solid fa-circle-info"></i> Envio manual: o app abre a conversa e deixa o cartão pronto para colar/compartilhar. Para envio em 1 clique e automático, configure a API em Ajustes.</p>') +
+        '</div></div>';
+    }).join('');
 
   box.querySelectorAll('.aniv').forEach(el => {
-    el.querySelectorAll('[data-acao]').forEach(b => b.onclick = () => acao(el.dataset.id, b.dataset.acao, b, el));
+    el.querySelectorAll('[data-acao]').forEach(b => b.onclick = ev => { ev.preventDefault(); acao(el.dataset.id, b.dataset.acao, b, el); });
+    el.querySelectorAll('[data-sexo]').forEach(b => b.onclick = () => ocupado(b, async () => {
+      try {
+        await run('api_definirSexo', el.dataset.id, b.dataset.sexo);
+        toast('Sexo salvo. Refazendo o cartão com as cores certas…', 'ok');
+        await recarregarHoje(el.dataset.id);
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    }));
   });
   const bt = $('#btnTodos');
   if (bt) bt.onclick = () => ocupado(bt, async () => {
@@ -438,6 +455,22 @@ function renderHoje() {
     catch (e) { toast(msgErro(e), 'erro'); }
   });
   (async () => { for (const f of DADOS.hoje) await carregarCartao(f.id, false); })();
+}
+
+/** Recarrega a tela Hoje e refaz o cartão de uma pessoa (após mudar foto, sexo ou modelo). */
+async function recarregarHoje(id) {
+  try {
+    DADOS = await run('api_inicio');
+    renderHoje();
+    if (id) { delete CARTOES[id]; await carregarCartao(id, true); }
+  } catch (e) { toast(msgErro(e), 'erro'); }
+}
+
+function ampliarCartao(id) {
+  const c = CARTOES[id]; if (!c) return;
+  const f = DADOS.hoje.find(x => x.id === id);
+  abrirModal('Cartão de ' + f.nome, '<img src="' + c.dataUrl + '" class="cartao-grande">' +
+    '<a class="btn btn-sec" style="width:100%;margin-top:10px" download="' + esc(c.nome) + '" href="' + c.dataUrl + '"><i class="fa-solid fa-download"></i> Baixar imagem</a>');
 }
 
 async function carregarCartao(id, forcar) {
@@ -449,8 +482,11 @@ async function carregarCartao(id, forcar) {
     const blob = await (await fetch(r.dataUrl)).blob();
     CARTOES[id] = { dataUrl: r.dataUrl, blob: blob, file: new File([blob], r.nome, { type: blob.type }), nome: r.nome };
     box.innerHTML = '<img src="' + r.dataUrl + '" alt="Cartão de aniversário">';
+    box.onclick = () => ampliarCartao(id);
+    if (forcar) toast('Cartão refeito!', 'ok');
   } catch (e) {
-    box.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e));
+    box.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i><span>Não foi possível gerar o cartão.</span><small>' + esc(msgErro(e)) + '</small>' +
+      '<button class="btn btn-sec btn-peq" onclick="carregarCartao(\'' + id + '\', true)">Tentar de novo</button>';
   }
 }
 
@@ -470,8 +506,11 @@ async function acao(id, tipo, btn, el) {
   const c = CARTOES[id];
 
   if (tipo === 'refazer') return ocupado(btn, () => carregarCartao(id, true));
+  if (tipo === 'editar' || tipo === 'foto') return editarFuncionario(Object.assign({}, f), () => recarregarHoje(id));
+  if (tipo === 'sexo') return;
   if (!c) return toast('Aguarde o cartão terminar de ser gerado.');
   if (tipo === 'baixar') return baixar(c);
+  if (tipo === 'ampliar') return ampliarCartao(id);
 
   // ---------- Envio pela API (1 clique) ----------
   if (DADOS.apiAtiva && (tipo === 'tudo' || tipo === 'whats' || tipo === 'grupo')) {
@@ -1002,7 +1041,7 @@ function validarForm(d) {
   return !erros.length;
 }
 
-function editarFuncionario(f) {
+function editarFuncionario(f, aposSalvar) {
   const novo = !f;
   f = f || { ativo: true };
   let foto = { foto: null, mini: null, remover: false };
@@ -1026,7 +1065,8 @@ function editarFuncionario(f) {
       try {
         await run('api_salvarFuncionario', d, foto.foto, foto.mini, foto.remover);
         toast(novo ? d.nome + ' foi cadastrado(a)!' : 'Alterações de ' + d.nome + ' salvas.', 'ok');
-        fecharModal(); carregarEquipe(); recarregarDados();
+        fecharModal();
+        if (aposSalvar) aposSalvar(); else { carregarEquipe(); recarregarDados(); }
       } catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
@@ -1170,9 +1210,9 @@ function renderAjustes() {
 
     // Usuários
     '<div class="painel"><h3><i class="fa-solid fa-user-shield"></i> Usuários</h3>' +
-    '<p class="dica"><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.</p>' +
+    '<p class="dica">Cada pessoa do RH deve ter o seu login. Use os botões de cada usuário para <b>editar</b>, <b>redefinir a senha</b>, <b>bloquear/liberar</b> (interruptor) ou <b>excluir</b>.<br><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.</p>' +
     '<div id="listaUsuarios"><div class="carregando"><div class="spin"></div></div></div>' +
-    '<button class="btn btn-sec btn-peq" id="btnNovoUsuario"><i class="fa-solid fa-user-plus"></i> Novo usuário</button></div>' +
+    '<button class="btn btn-prim btn-peq" id="btnNovoUsuario" style="margin-top:6px"><i class="fa-solid fa-user-plus"></i> Novo usuário</button></div>' +
 
     // Mensagens
     '<div class="painel"><h3><i class="fa-regular fa-message"></i> Mensagens</h3>' +
@@ -1303,40 +1343,108 @@ async function salvarAjustes(silencioso) {
 /* ---------- Usuários ---------- */
 let USUARIOS = [];
 async function carregarUsuarios() {
+  const box = $('#listaUsuarios');
   try {
     USUARIOS = await run('api_listarUsuarios');
-    $('#listaUsuarios').innerHTML = USUARIOS.map(u =>
-      '<div class="linha' + (u.ativo ? '' : ' inativo') + '" data-u="' + esc(u.usuario) + '"><div class="avatar">' + esc(iniciais(u.nome)) + '</div>' +
-      '<div class="info"><b>' + esc(u.nome) + '<span class="perfil">' + (u.perfil === 'ADMIN' ? 'Admin' : 'Operador') + '</span></b><small>' + esc(u.usuario) +
-      (u.ativo ? '' : ' · desativado') + (u.ultimo ? ' · último acesso ' + esc(u.ultimo) : '') + '</small></div></div>').join('');
-    $('#listaUsuarios').querySelectorAll('[data-u]').forEach(el => el.onclick = () => editarUsuario(USUARIOS.find(u => u.usuario === el.dataset.u)));
-  } catch (e) { $('#listaUsuarios').innerHTML = '<p class="dica">' + esc(msgErro(e)) + '</p>'; }
+    const admins = USUARIOS.filter(u => u.perfil === 'ADMIN' && u.ativo).length;
+    box.innerHTML = '<p class="sub">' + USUARIOS.length + ' usuário(s) · ' + admins + ' administrador(es) ativo(s)</p>' +
+      USUARIOS.map(u =>
+        '<div class="usuario-item' + (u.ativo ? '' : ' inativo') + '" data-u="' + esc(u.usuario) + '">' +
+        '<div class="usuario-cab"><div class="avatar">' + esc(iniciais(u.nome)) + '</div>' +
+        '<div class="info"><b>' + esc(u.nome) + (u.eu ? ' <span class="perfil" style="background:#E7F8EE;color:#11793F">você</span>' : '') + '</b>' +
+        '<small>Login: <b>' + esc(u.usuario) + '</b> · <span class="perfil">' + (u.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span></small>' +
+        '<small>' + (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou') + '</small></div>' +
+        (u.eu ? '' : '<div><label class="sw" title="' + (u.ativo ? 'Ativo: clique para bloquear o acesso' : 'Bloqueado: clique para liberar') + '"><input type="checkbox" data-uativo' + (u.ativo ? ' checked' : '') + '><span></span></label>' +
+          '<div class="sw-rot">' + (u.ativo ? 'Ativo' : 'Bloqueado') + '</div></div>') + '</div>' +
+        '<div class="usuario-acoes">' +
+        '<button class="btn btn-sec btn-peq" data-uacao="editar"><i class="fa-solid fa-pen"></i> Editar</button>' +
+        '<button class="btn btn-sec btn-peq" data-uacao="senha"><i class="fa-solid fa-key"></i> ' + (u.eu ? 'Trocar minha senha' : 'Redefinir senha') + '</button>' +
+        (u.eu ? '' : '<button class="btn btn-perigo btn-peq" data-uacao="excluir"><i class="fa-solid fa-trash"></i> Excluir</button>') +
+        '</div></div>').join('');
+    box.querySelectorAll('[data-u]').forEach(el => {
+      const u = USUARIOS.find(x => x.usuario === el.dataset.u);
+      el.querySelectorAll('[data-uacao]').forEach(b => b.onclick = () => {
+        if (b.dataset.uacao === 'editar') editarUsuario(u);
+        if (b.dataset.uacao === 'senha') u.eu ? minhaConta() : redefinirSenhaUsuario(u);
+        if (b.dataset.uacao === 'excluir') excluirUsuario(u, b);
+      });
+      const sw = el.querySelector('[data-uativo]');
+      if (sw) sw.onchange = async () => {
+        if (!sw.checked && !await confirmar('Bloquear ' + u.nome + '?', 'A pessoa não conseguirá entrar no app até você liberar de novo. Nada é apagado.', 'Bloquear', true)) { sw.checked = true; return; }
+        sw.disabled = true;
+        try {
+          await run('api_alternarUsuario', u.usuario, sw.checked);
+          toast(u.nome + (sw.checked ? ' pode entrar no app novamente.' : ' foi bloqueado(a).'), 'ok');
+          carregarUsuarios();
+        } catch (er) { sw.checked = !sw.checked; sw.disabled = false; toast(msgErro(er), 'erro'); }
+      };
+    });
+  } catch (e) { box.innerHTML = '<p class="dica">' + esc(msgErro(e)) + '</p>'; }
 }
 
 function editarUsuario(u) {
   const novo = !u;
   u = u || { perfil: 'OPERADOR', ativo: true };
   abrirModal(novo ? 'Novo usuário' : 'Editar usuário',
-    '<label>Nome</label><input id="uNome" value="' + esc(u.nome) + '">' +
-    '<label>Usuário (login)</label><input id="uLogin" autocapitalize="none" value="' + esc(u.usuario) + '"' + (novo ? '' : ' disabled') + ' placeholder="ex.: maria.rh">' +
-    '<label>Perfil</label><select id="uPerfil"><option value="OPERADOR"' + (u.perfil === 'OPERADOR' ? ' selected' : '') + '>Operador</option><option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador</option></select>' +
-    '<label>' + (novo ? 'Senha (mín. 6)' : 'Nova senha (deixe em branco para manter)') + '</label><input type="password" id="uSenha" autocomplete="new-password">' +
-    '<div class="switch-linha"><span>Ativo (pode entrar)</span><input type="checkbox" id="uAtivo" style="width:auto"' + (u.ativo ? ' checked' : '') + '></div>' +
-    '<div style="display:flex;gap:8px;margin-top:14px">' + (novo ? '' : '<button class="btn btn-perigo" id="uExcluir"><i class="fa-solid fa-trash"></i></button>') +
-    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> Salvar</button></div>');
-  $('#uSalvar').onclick = e => ocupado(e.currentTarget, async () => {
-    try {
-      await run('api_salvarUsuario', { editando: !novo, usuario: $('#uLogin').value, nome: $('#uNome').value, perfil: $('#uPerfil').value, senha: $('#uSenha').value, ativo: $('#uAtivo').checked });
-      toast('Usuário salvo ✅', 'ok'); fecharModal(); carregarUsuarios();
-    } catch (er) { toast(msgErro(er), 'erro'); }
-  });
-  if (!novo) $('#uExcluir').onclick = async e => {
-    if (!await confirmar('Excluir o usuário ' + u.usuario + '?', 'Essa pessoa não conseguirá mais entrar no app. Para bloquear só por um tempo, desmarque "Ativo".', 'Excluir', true)) return;
+    (novo ? '<p class="dica">Crie um acesso para cada pessoa do RH. Passe o login e a senha para ela; depois ela pode trocar a senha tocando no próprio nome, no topo do app.</p>' : '') +
+    '<label for="uNome">Nome da pessoa</label><input id="uNome" value="' + esc(u.nome) + '" placeholder="Ex.: Maria Souza">' +
+    '<label for="uLogin">Login (usuário) <span class="obrig">*</span></label><input id="uLogin" autocapitalize="none" autocomplete="off" value="' + esc(u.usuario) + '"' + (novo ? '' : ' disabled') + ' placeholder="ex.: maria.rh">' +
+    '<div class="campo-dica">' + (novo ? 'Letras minúsculas, números, ponto ou traço. Sem espaços.' : 'O login não pode ser alterado. Para mudar, crie um usuário novo e exclua este.') + '</div>' +
+    '<label for="uPerfil">Perfil</label><select id="uPerfil"' + (u.eu ? ' disabled' : '') + '>' +
+    '<option value="OPERADOR"' + (u.perfil === 'OPERADOR' ? ' selected' : '') + '>Operador – envia mensagens e cadastra colaboradores</option>' +
+    '<option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador – acesso total, inclusive Ajustes e usuários</option></select>' +
+    (u.eu ? '<div class="campo-dica">Você não pode mudar o seu próprio perfil.</div>' : '') +
+    (novo ? '<div class="grade2"><div><label for="uSenha">Senha <span class="obrig">*</span></label><input type="password" id="uSenha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>' +
+      '<div><label for="uSenha2">Repita a senha <span class="obrig">*</span></label><input type="password" id="uSenha2" autocomplete="new-password"></div></div>' : '') +
+    (u.eu ? '' : '<div class="switch-linha"><span><b>Ativo</b><br><small class="sub">Desmarque para bloquear o acesso sem apagar.</small></span><label class="sw"><input type="checkbox" id="uAtivo"' + (u.ativo ? ' checked' : '') + '><span></span></label></div>') +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="uCancelar">Cancelar</button>' +
+    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> ' + (novo ? 'Criar usuário' : 'Salvar alterações') + '</button></div>');
+  $('#uCancelar').onclick = fecharModal;
+  $('#uSalvar').onclick = e => {
+    const d = { editando: !novo, usuario: $('#uLogin').value.trim().toLowerCase(), nome: $('#uNome').value, perfil: u.eu ? u.perfil : $('#uPerfil').value, ativo: u.eu ? true : $('#uAtivo').checked };
+    if (novo) {
+      d.senha = $('#uSenha').value;
+      if (!/^[a-z0-9._-]{3,30}$/.test(d.usuario)) return toast('Login inválido: use de 3 a 30 letras minúsculas, números, ponto ou traço, sem espaços.', 'aviso');
+      if (d.senha.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'aviso');
+      if (d.senha !== $('#uSenha2').value) return toast('As senhas não conferem.', 'aviso');
+    }
     ocupado(e.currentTarget, async () => {
-      try { await run('api_excluirUsuario', u.usuario); toast('Usuário excluído.', 'ok'); fecharModal(); carregarUsuarios(); }
+      try {
+        await run('api_salvarUsuario', d);
+        toast(novo ? 'Usuário "' + d.usuario + '" criado! Passe o login e a senha para a pessoa.' : 'Alterações salvas.', 'ok');
+        fecharModal(); carregarUsuarios();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+
+function redefinirSenhaUsuario(u) {
+  abrirModal('Redefinir senha',
+    '<p class="dica">Defina uma senha nova para <b>' + esc(u.nome) + '</b> (login <b>' + esc(u.usuario) + '</b>) e passe para a pessoa. Use quando alguém esquecer a senha. Isso também desbloqueia quem errou a senha muitas vezes.</p>' +
+    '<div class="grade2"><div><label for="rSenha">Nova senha</label><input type="password" id="rSenha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label for="rSenha2">Repita</label><input type="password" id="rSenha2" autocomplete="new-password"></div></div>' +
+    '<label class="lembrar" style="margin-top:8px !important"><input type="checkbox" id="rMostrar"> Mostrar senha</label>' +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="rCancelar">Cancelar</button>' +
+    '<button class="btn btn-prim" id="rSalvar" style="flex:1"><i class="fa-solid fa-key"></i> Salvar nova senha</button></div>');
+  $('#rCancelar').onclick = fecharModal;
+  $('#rMostrar').onchange = e => ['#rSenha', '#rSenha2'].forEach(s => $(s).type = e.target.checked ? 'text' : 'password');
+  $('#rSalvar').onclick = e => {
+    const s1 = $('#rSenha').value;
+    if (s1.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    if (s1 !== $('#rSenha2').value) return toast('As senhas não conferem.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_redefinirSenha', u.usuario, s1); toast('Senha de ' + u.nome + ' redefinida. Passe a nova senha para a pessoa.', 'ok'); fecharModal(); }
       catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
+}
+
+async function excluirUsuario(u, btn) {
+  if (!await confirmar('Excluir o usuário ' + u.usuario + '?', u.nome + ' não conseguirá mais entrar no app. Para bloquear só por um tempo, use o interruptor "Ativo".', 'Excluir de vez', true)) return;
+  ocupado(btn, async () => {
+    try { await run('api_excluirUsuario', u.usuario); toast('Usuário ' + u.usuario + ' excluído.', 'ok'); carregarUsuarios(); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  });
 }
 
 boot();

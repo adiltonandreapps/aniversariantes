@@ -57,9 +57,9 @@ if (-not $SoGit) {
     Ok ".clasp.json criado"
   }
 
-  if (-not (Test-Path ".claspignore")) {
-    SalvarSemBOM ".claspignore" "**/**`n!Code.gs`n!Index.html`n!Estilo.html`n!Script.html`n!appsscript.json`n"
-  }
+  # Lista dos arquivos enviados ao Apps Script (sempre atualizada)
+  SalvarSemBOM ".claspignore" "**/**`n!Code.gs`n!Base916.gs`n!Index.html`n!Estilo.html`n!Script.html`n!appsscript.json`n"
+  if (-not (Test-Path "Base916.gs")) { throw "Arquivo Base916.gs nao encontrado. Extraia o zip completo nesta pasta." }
 
   clasp push --force
   if ($LASTEXITCODE -ne 0) {

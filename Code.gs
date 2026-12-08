@@ -1,7 +1,7 @@
 /**
  * ============================================================
  *  ANIVERSARIANTES – mensagens de aniversário para empresas
- *  Google Sheets + Apps Script (Web App)  •  versão 3.0
+ *  Google Sheets + Apps Script (Web App)  •  versão 3.1
  *  Desenvolvido por Adilton Andre
  * ============================================================
  *  Arquivos: Code.gs, Index.html, Estilo.html, Script.html e
@@ -16,7 +16,7 @@
  * ============================================================
  */
 
-const VERSAO = '3.0';
+const VERSAO = '3.1';
 const ABA = { FUNC: 'Funcionarios', CFG: 'Config', MSG: 'Mensagens', LOG: 'Log', USR: 'Usuarios' };
 const CAB_FUNC = ['ID', 'Nome', 'Apelido', 'Nascimento', 'Cargo', 'Setor', 'WhatsApp',
   'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini', 'Sexo', 'ModeloCartao'];
@@ -25,7 +25,7 @@ const CAB_USR = ['Usuario', 'Nome', 'Perfil', 'Ativo', 'Hash', 'Salt', 'CriadoEm
 const SENSIVEIS = ['API_TOKEN', 'API_CLIENT_TOKEN'];
 const CHAVES_EMPRESA = ['INSTITUICAO', 'EMPRESA_CNPJ', 'EMPRESA_ENDERECO', 'EMPRESA_CIDADE', 'EMPRESA_TELEFONE',
   'EMPRESA_EMAIL', 'EMPRESA_SITE', 'EMPRESA_INSTAGRAM', 'COR_PRIMARIA', 'COR_DESTAQUE'];
-const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
+const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
 const SESSAO_SEG = 21600; // 6 horas (máximo do CacheService)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -71,6 +71,7 @@ const CONFIG_PADRAO = [
   ['MODELO_SLIDES_ID', '', '(automático) modelo antigo (versões 1 e 2)'],
   ['MODELOS_CARTAO', '{}', '(automático) modelos 9:16 gerados'],
   ['PASTA_MODELOS_ID', '', '(automático)'],
+  ['BASE_916_ID', '', '(automático) apresentação base no formato 9:16'],
   ['PASTA_RAIZ_ID', '', '(automático)'],
   ['PASTA_FOTOS_ID', '', '(automático)'],
   ['PASTA_CARTOES_ID', '', '(automático)'],
@@ -642,7 +643,7 @@ function luminancia_(h) { const [r, g, b] = hexRgb_(h); return (0.299 * r + 0.58
  *  quando as cores ou a intensidade da foto de fundo mudam.
  * ========================================================================== */
 
-const VERSAO_MODELOS = '3';
+const VERSAO_MODELOS = '4';
 const NOMES_MODELOS = { '1': 'Polaroid', '2': 'Moderno', '3': 'Festa' };
 const W916 = 540, H916 = 960;
 
@@ -813,20 +814,33 @@ function modeloFesta_(d, p, cfg) {
 function criarModeloVariante_(cfg, num, sexo) {
   const nomeSexo = { F: 'Feminino', M: 'Masculino', N: 'Cores da empresa' }[sexo];
   const p = paleta_(cfg, sexo);
-  const pres0 = Slides.Presentations.create({
-    title: 'Cartão ' + num + ' – ' + NOMES_MODELOS[num] + ' – ' + nomeSexo,
-    pageSize: { width: { magnitude: W916, unit: 'PT' }, height: { magnitude: H916, unit: 'PT' } }
-  });
-  const id = pres0.presentationId;
+  const id = criarApresentacao916_(cfg, 'Cartão ' + num + ' – ' + NOMES_MODELOS[num] + ' – ' + nomeSexo, pastaModelos_(cfg));
   const pres = SlidesApp.openById(id);
+  if (pres.getPageHeight() < pres.getPageWidth()) throw new Error('O modelo base não ficou em pé (9:16). Use "Recriar modelos" em Ajustes → Cartão.');
   const slide = pres.getSlides()[0] || pres.appendSlide(SlidesApp.PredefinedLayout.BLANK);
   slide.getPageElements().forEach(e => e.remove());
   slide.getBackground().setSolidFill(p.fundo);
   const d = desenho_(slide);
   ({ '1': modeloPolaroid_, '2': modeloModerno_, '3': modeloFesta_ }[num] || modeloPolaroid_)(d, p, cfg);
   pres.saveAndClose();
-  DriveApp.getFileById(id).moveTo(DriveApp.getFolderById(pastaModelos_(cfg)));
   return id;
+}
+
+/**
+ * Cria uma apresentação já no formato 9:16. Na primeira vez converte o
+ * PowerPoint em branco (Base916.gs) e guarda como base; depois só copia.
+ */
+function criarApresentacao916_(cfg, titulo, pastaId) {
+  let base = cfg.BASE_916_ID;
+  if (!existe_(base)) {
+    const blob = Utilities.newBlob(Utilities.base64Decode(PPTX_916_B64),
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'base-9x16.pptx');
+    const arq = Drive.Files.create({ name: 'Base 9x16 – não apague', mimeType: MimeType.GOOGLE_SLIDES, parents: [pastaId] }, blob);
+    base = arq.id;
+    setConfig_('BASE_916_ID', base);
+    cfg.BASE_916_ID = base;
+  }
+  return DriveApp.getFileById(base).makeCopy(titulo, DriveApp.getFolderById(pastaId)).getId();
 }
 
 function pastaModelos_(cfg) {
@@ -1182,38 +1196,73 @@ function api_trocarSenha(token, atual, nova) {
 }
 
 function api_listarUsuarios(token) {
-  auth_(token, true);
-  return lerUsuarios_().map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo }));
+  const eu = auth_(token, true);
+  return lerUsuarios_().map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo, eu: u.usuario === eu.usuario }));
 }
 
+/** Garante que sempre sobre pelo menos um administrador ativo. */
+function sobraAdmin_(lista, usuarioAlterado, novoPerfil, novoAtivo, excluir) {
+  return lista.some(x => {
+    if (x.usuario === usuarioAlterado) return !excluir && novoPerfil === 'ADMIN' && novoAtivo;
+    return x.perfil === 'ADMIN' && x.ativo;
+  });
+}
+
+/** Cria ou altera um usuário. d.editando = true para alterar. Senha em branco = mantém. */
 function api_salvarUsuario(token, d) {
   const eu = auth_(token, true);
   const usuario = String(d.usuario || '').trim().toLowerCase();
-  if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw new Error('Usuário: 3 a 30 letras/números, sem espaços.');
+  if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) throw new Error('Login inválido: use de 3 a 30 letras minúsculas, números, ponto, traço ou sublinhado, sem espaços.');
   const perfil = d.perfil === 'ADMIN' ? 'ADMIN' : 'OPERADOR';
   const ativo = d.ativo !== false;
+  const nome = String(d.nome || '').trim() || usuario;
   const lista = lerUsuarios_();
   const u = lista.find(x => x.usuario === usuario);
   const sh = ss_().getSheetByName(ABA.USR);
 
-  if (u && !d.editando) throw new Error('Já existe um usuário com esse login.');
+  if (u && !d.editando) throw new Error('Já existe um usuário com o login "' + usuario + '". Escolha outro.');
+  if (!u && d.editando) throw new Error('Usuário não encontrado. Atualize a tela.');
   if (u) {
-    if (u.usuario === eu.usuario && (perfil !== 'ADMIN' || !ativo)) throw new Error('Você não pode remover seu próprio acesso de administrador.');
-    sh.getRange(u.linha, 2, 1, 3).setValues([[String(d.nome || usuario).trim(), perfil, ativo ? 'SIM' : 'NAO']]);
+    if (u.usuario === eu.usuario && (perfil !== 'ADMIN' || !ativo)) throw new Error('Você não pode tirar o seu próprio acesso de administrador nem se desativar.');
+    if (!sobraAdmin_(lista, u.usuario, perfil, ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+    sh.getRange(u.linha, 2, 1, 3).setValues([[nome, perfil, ativo ? 'SIM' : 'NAO']]);
     if (d.senha) gravarSenha_(u, d.senha);
-  } else {
-    validarSenha_(d.senha);
-    const salt = Utilities.getUuid();
-    sh.appendRow([usuario, String(d.nome || usuario).trim(), perfil, ativo ? 'SIM' : 'NAO', hashSenha_(d.senha, salt), salt, new Date(), '']);
+    return { ok: true, acao: 'alterado' };
   }
+  validarSenha_(d.senha);
+  const salt = Utilities.getUuid();
+  sh.appendRow([usuario, nome, perfil, ativo ? 'SIM' : 'NAO', hashSenha_(d.senha, salt), salt, new Date(), '']);
+  return { ok: true, acao: 'criado' };
+}
+
+/** Define uma nova senha para outro usuário (o administrador repassa a senha à pessoa). */
+function api_redefinirSenha(token, usuario, senha) {
+  auth_(token, true);
+  const u = lerUsuarios_().find(x => x.usuario === usuario);
+  if (!u) throw new Error('Usuário não encontrado.');
+  gravarSenha_(u, senha);
+  CacheService.getScriptCache().remove('f_' + usuario); // desbloqueia se estava bloqueado por tentativas
+  return { ok: true };
+}
+
+function api_alternarUsuario(token, usuario, ativo) {
+  const eu = auth_(token, true);
+  const lista = lerUsuarios_();
+  const u = lista.find(x => x.usuario === usuario);
+  if (!u) throw new Error('Usuário não encontrado.');
+  if (u.usuario === eu.usuario && !ativo) throw new Error('Você não pode desativar o próprio usuário.');
+  if (!sobraAdmin_(lista, u.usuario, u.perfil, !!ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+  ss_().getSheetByName(ABA.USR).getRange(u.linha, 4).setValue(ativo ? 'SIM' : 'NAO');
   return { ok: true };
 }
 
 function api_excluirUsuario(token, usuario) {
   const eu = auth_(token, true);
   if (usuario === eu.usuario) throw new Error('Você não pode excluir o próprio usuário.');
-  const u = lerUsuarios_().find(x => x.usuario === usuario);
+  const lista = lerUsuarios_();
+  const u = lista.find(x => x.usuario === usuario);
   if (!u) throw new Error('Usuário não encontrado.');
+  if (!sobraAdmin_(lista, u.usuario, u.perfil, u.ativo, true)) throw new Error('É preciso ter pelo menos um administrador ativo.');
   ss_().getSheetByName(ABA.USR).deleteRow(u.linha);
   return { ok: true };
 }
@@ -1333,6 +1382,14 @@ function api_alternarAtivo(token, id, ativo) {
   const f = buscarFunc_(id);
   ss_().getSheetByName(ABA.FUNC).getRange(f.linha, 12).setValue(ativo ? 'SIM' : 'NAO');
   return { ok: true, ativo: !!ativo };
+}
+
+/** Define o sexo (F/M) direto da tela Hoje. */
+function api_definirSexo(token, id, sexo) {
+  auth_(token);
+  const f = buscarFunc_(id);
+  ss_().getSheetByName(ABA.FUNC).getRange(f.linha, 14).setValue(normalizarSexo_(sexo));
+  return { ok: true };
 }
 
 function api_excluirFuncionario(token, id) {
