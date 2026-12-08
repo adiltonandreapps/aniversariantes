@@ -290,7 +290,9 @@ function camposEmpresa(v) {
     '<div class="grade2">' + c('EMPRESA_SITE', 'Site', 'www.…') + c('EMPRESA_INSTAGRAM', 'Instagram', '@empresa') + '</div>' +
     '<label>Cores</label><div class="cores">' +
     '<label><input type="color" data-e="COR_PRIMARIA" value="' + esc(v.COR_PRIMARIA || '#0E2A5A') + '"> Principal</label>' +
-    '<label><input type="color" data-e="COR_DESTAQUE" value="' + esc(v.COR_DESTAQUE || '#F4C542') + '"> Destaque</label></div>';
+    '<label><input type="color" data-e="COR_DESTAQUE" value="' + esc(v.COR_DESTAQUE || '#F4C542') + '"> Destaque</label></div>' +
+    '<div class="campo-dica">Clique no quadradinho para escolher qualquer cor, ou use as cores do brasão abaixo.</div>' +
+    '<div data-paleta></div>';
 }
 function lerCamposEmpresa(raiz) {
   const o = {};
@@ -326,8 +328,9 @@ function mostrarSetup() {
     '<div><label>Repita a senha *</label><input type="password" id="sSenha2" autocomplete="new-password"></div></div>' +
     '<button class="btn btn-prim" id="sSalvar" style="width:100%;margin-top:16px;padding:14px"><i class="fa-solid fa-check"></i> Concluir e entrar</button>' +
     '<p class="dica" style="text-align:center">Isso cria as pastas no Drive e o modelo do cartão. Pode levar uns 30 segundos.</p>';
-  ligarLogo('sLogo', (u) => logo = u);
-  $('#setupForm').querySelectorAll('input[type=color]').forEach(i => i.oninput = () => aplicarMarca(Object.assign({}, ESTADO.empresa, { corPrimaria: $('[data-e=COR_PRIMARIA]').value, corDestaque: $('[data-e=COR_DESTAQUE]').value })));
+  const palS = $('#setupForm [data-paleta]');
+  ligarLogo('sLogo', (u) => { logo = u; montarPaleta(palS, u, 'data-e', !!u); });
+  montarPaleta(palS, '', 'data-e', false);
   $('#sSalvar').onclick = e => ocupado(e.currentTarget, async () => {
     if ($('#sSenha').value !== $('#sSenha2').value) return toast('As senhas não conferem.', 'erro');
     const d = Object.assign(lerCamposEmpresa($('#setupForm')), { nome: $('#sNome').value, usuario: $('#sUsuario').value, senha: $('#sSenha').value });
@@ -544,6 +547,115 @@ function renderProximos() {
     esc(f.diaMes) + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) + '</small></div><div class="dias">' +
     (f.dias === 1 ? 'Amanhã' : 'em ' + f.dias + ' dias') + '</div></div>').join('')
     : '<div class="vazio"><i class="fa-regular fa-calendar"></i>Nenhum aniversário nos próximos 30 dias.</div>';
+}
+
+
+/* ================== Cores a partir do brasão ================== */
+function rgbHex(r, g, b) { return '#' + [r, g, b].map(v => ('0' + Math.round(v).toString(16)).slice(-2)).join('').toUpperCase(); }
+function lum(hex) { const [r, g, b] = hexRgb(hex); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
+function satur(hex) { const c = hexRgb(hex).map(v => v / 255); const mx = Math.max(...c), mn = Math.min(...c); return mx === 0 ? 0 : (mx - mn) / mx; }
+function dist(a, b) { const x = hexRgb(a), y = hexRgb(b); return Math.sqrt(x.reduce((s, v, i) => s + (v - y[i]) ** 2, 0)); }
+
+/** Lê a imagem do brasão e devolve as cores principais (mais usadas primeiro). */
+async function extrairCores(dataUrl) {
+  const img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = falha; i.src = dataUrl; });
+  const t = 90, cv = document.createElement('canvas');
+  const r = Math.min(1, t / Math.max(img.width, img.height));
+  cv.width = Math.max(1, Math.round(img.width * r)); cv.height = Math.max(1, Math.round(img.height * r));
+  const ctx = cv.getContext('2d');
+  ctx.drawImage(img, 0, 0, cv.width, cv.height);
+  const px = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  const baldes = {};
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 150) continue;                                  // transparente
+    const R = px[i], G = px[i + 1], B = px[i + 2];
+    const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+    if (mx > 238 && mn > 225) continue;                             // branco do fundo
+    const k = (R >> 4) + '-' + (G >> 4) + '-' + (B >> 4);
+    const b = baldes[k] || (baldes[k] = { n: 0, r: 0, g: 0, b: 0 });
+    b.n++; b.r += R; b.g += G; b.b += B;
+  }
+  let cores = Object.values(baldes).sort((a, b) => b.n - a.n).map(b => ({ hex: rgbHex(b.r / b.n, b.g / b.n, b.b / b.n), n: b.n }));
+  const finais = [];
+  cores.forEach(c => {
+    const igual = finais.find(f => dist(f.hex, c.hex) < 48);
+    if (igual) igual.n += c.n; else finais.push(c);
+  });
+  const total = finais.reduce((t, c) => t + c.n, 0) || 1;
+  // Ignora tons de borda/sombra que aparecem pouco (menos de 3% da imagem)
+  return finais.filter(c => c.n / total >= 0.03).sort((a, b) => b.n - a.n).slice(0, 8).map(c => c.hex);
+}
+
+/** Escolhe Principal (escura, boa para fundo) e Destaque (viva, contrastando). */
+function sugerirCores(cores) {
+  if (!cores.length) return null;
+  const escuras = cores.filter(c => lum(c) < 0.45 && satur(c) > 0.2);
+  let principal = escuras[0] || cores.find(c => lum(c) < 0.45) || misturar(cores[0], '#000000', 0.45);
+  if (lum(principal) > 0.4) principal = misturar(principal, '#000000', 0.35);
+  const vivas = cores.filter(c => c !== principal && lum(c) > 0.4 && dist(c, principal) > 110)
+    .sort((a, b) => (satur(b) * lum(b)) - (satur(a) * lum(a)));
+  const destaque = vivas[0] || '#F4C542';
+  return { principal: principal.toUpperCase(), destaque: destaque.toUpperCase() };
+}
+
+/**
+ * Monta, dentro de "raiz", a paleta tirada do brasão + prévia do cartão.
+ * attr = 'data-e' (primeiro acesso) ou 'data-k' (ajustes): como achar os seletores de cor.
+ */
+async function montarPaleta(raiz, logoUrl, attr, aplicarAuto) {
+  const pP = document.querySelector('[' + attr + '=COR_PRIMARIA]'), pD = document.querySelector('[' + attr + '=COR_DESTAQUE]');
+  const atualizar = () => {
+    aplicarMarca(Object.assign({}, ESTADO.empresa, { corPrimaria: pP.value, corDestaque: pD.value, logo: ESTADO.empresa.logo }));
+    previaCartao(raiz.querySelector('.previa'), pP.value, pD.value, logoUrl);
+  };
+  pP.oninput = pD.oninput = atualizar;
+  if (!logoUrl) {
+    raiz.innerHTML = '<div class="paleta-box"><p class="dica"><i class="fa-solid fa-palette"></i> Envie o brasão/logo acima e o app sugere as cores automaticamente. Ou escolha as cores à mão nos quadradinhos.</p><div class="previa"></div></div>';
+    atualizar(); return;
+  }
+  raiz.innerHTML = '<div class="paleta-box"><div class="carregando" style="padding:10px"><div class="spin"></div>Lendo as cores do brasão…</div></div>';
+  let cores = [];
+  try { cores = await extrairCores(logoUrl); } catch (e) { }
+  const sug = sugerirCores(cores);
+  raiz.innerHTML = '<div class="paleta-box">' +
+    '<label><i class="fa-solid fa-palette"></i> Cores encontradas no brasão</label>' +
+    '<p class="dica">Toque em uma cor e escolha se ela será a <b>Principal</b> (fundo do cartão e do app) ou o <b>Destaque</b> (título "Feliz Aniversário!" e detalhes).</p>' +
+    '<div class="paleta">' + (cores.length ? cores.map(c => '<button type="button" class="cor" data-cor="' + c + '" style="background:' + c + '" title="' + c + '"></button>').join('') : '<span class="sub">Não encontrei cores (a imagem pode ser branca ou transparente).</span>') + '</div>' +
+    '<div class="cor-acoes" hidden><span class="sub">Usar <b class="cor-sel"></b> como:</span> <button type="button" class="btn btn-sec btn-peq" data-como="P">Principal</button> <button type="button" class="btn btn-sec btn-peq" data-como="D">Destaque</button></div>' +
+    (sug ? '<button type="button" class="btn btn-prim btn-peq" data-auto style="margin-top:8px"><i class="fa-solid fa-wand-magic-sparkles"></i> Usar as cores do brasão automaticamente</button>' : '') +
+    '<label style="margin-top:12px">Prévia do cartão</label><div class="previa"></div></div>';
+  let sel = null;
+  raiz.querySelectorAll('.cor').forEach(b => b.onclick = () => {
+    raiz.querySelectorAll('.cor').forEach(x => x.classList.toggle('sel', x === b));
+    sel = b.dataset.cor;
+    raiz.querySelector('.cor-acoes').hidden = false;
+    raiz.querySelector('.cor-sel').textContent = sel;
+  });
+  raiz.querySelectorAll('[data-como]').forEach(b => b.onclick = () => {
+    if (!sel) return;
+    (b.dataset.como === 'P' ? pP : pD).value = sel;
+    atualizar();
+    toast('Cor ' + (b.dataset.como === 'P' ? 'principal' : 'de destaque') + ' alterada. Lembre de salvar.', '');
+  });
+  const auto = () => { pP.value = sug.principal; pD.value = sug.destaque; atualizar(); };
+  if (raiz.querySelector('[data-auto]')) raiz.querySelector('[data-auto]').onclick = () => { auto(); toast('Cores do brasão aplicadas. Confira a prévia e salve.', 'ok'); };
+  if (aplicarAuto && sug) { auto(); toast('Ajustei as cores pelo brasão. Você pode mudar se quiser.', ''); }
+  atualizar();
+}
+
+/** Mini cartão para visualizar as cores antes de salvar. */
+function previaCartao(el, P, D, logo) {
+  if (!el) return;
+  const escuro = lum(P) < 0.6;
+  const txt = escuro ? '#FFFFFF' : '#1B2333';
+  el.innerHTML = '<div class="mini-cartao" style="background:' + P + '">' +
+    '<span class="mc-bola" style="background:' + misturar(P, escuro ? '#FFFFFF' : '#000000', 0.18) + '"></span>' +
+    '<div class="mc-tit" style="color:' + D + '">Feliz Aniversário!</div>' +
+    '<div class="mc-foto"><i class="fa-solid fa-user"></i></div>' +
+    '<div class="mc-nome" style="color:' + txt + '">Maria da Silva</div>' +
+    '<div class="mc-cargo" style="color:' + D + '">ASSESSORA</div>' +
+    '<div class="mc-rod" style="background:' + misturar(P, '#000000', 0.35) + '">' + (logo ? '<img src="' + logo + '">' : '') + '<span>' + esc(ESTADO.empresa.nome || 'Sua empresa') + '</span></div></div>' +
+    (escuro ? '' : '<p class="erro-campo"><i class="fa-solid fa-triangle-exclamation"></i> Cor principal muito clara: o texto fica escuro no cartão. Prefira uma cor mais forte.</p>');
 }
 
 /* ================== EQUIPE ================== */
@@ -834,7 +946,7 @@ function renderAjustes() {
     '<p class="dica">O logo/brasão aparece no topo do app, na tela de login e no rodapé do cartão.</p>' +
     blocoLogo('aLogo', AJ.logo) +
     camposEmpresa(v).replace(/data-e=/g, 'data-k=') +
-    '<p class="dica">Mudou as cores? Depois de salvar, clique em <b>Aplicar cores no cartão</b> (em Cartão).</p></div>' +
+    '</div>' +
 
     // Cartão
     '<div class="painel"><h3><i class="fa-regular fa-image"></i> Cartão</h3>' +
@@ -888,15 +1000,21 @@ function renderAjustes() {
     '<p class="dica" style="text-align:center"><a href="' + esc(AJ.planilhaUrl) + '" target="_blank">Abrir a planilha</a> (cadastro em massa e histórico completo)</p>' +
     '<button class="btn btn-prim" id="btnSalvarAj" style="width:100%;padding:14px;margin-bottom:20px;position:sticky;bottom:78px"><i class="fa-solid fa-floppy-disk"></i> Salvar ajustes</button>';
 
+  const palA = $('#pEmpresa [data-paleta]');
   ligarLogo('aLogo', async (u, remover) => {
     try {
       const r = await run('api_salvarLogo', remover ? null : u, !!remover);
-      ESTADO.empresa.logo = r.logo; aplicarMarca(ESTADO.empresa);
-      toast(remover ? 'Logo removido.' : 'Logo salvo ✅ Clique em "Refazer cartão" para atualizar os cartões de hoje.', 'ok');
+      ESTADO.empresa.logo = r.logo; AJ.logo = r.logo; aplicarMarca(ESTADO.empresa);
+      montarPaleta(palA, r.logo, 'data-k', false);
+      toast(remover ? 'Logo removido.' : 'Logo salvo! Veja abaixo as cores encontradas no brasão.', 'ok');
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
-  $('#ajustes').querySelectorAll('input[type=color]').forEach(i => i.oninput = () => aplicarMarca(Object.assign({}, ESTADO.empresa, {
-    corPrimaria: $('[data-k=COR_PRIMARIA]').value, corDestaque: $('[data-k=COR_DESTAQUE]').value })));
+  montarPaleta(palA, AJ.logo, 'data-k', false);
+  palA.insertAdjacentHTML('afterend', '<button type="button" class="btn btn-prim" id="btnCoresCartao" style="margin-top:10px"><i class="fa-solid fa-palette"></i> Salvar cores e aplicar no cartão</button>');
+  $('#btnCoresCartao').onclick = e => ocupado(e.currentTarget, async () => {
+    try { await salvarAjustes(true); await run('api_recriarModelo'); toast('Cores salvas e aplicadas no cartão! Na tela Hoje, use "Refazer cartão" para ver.', 'ok'); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  });
 
   document.querySelectorAll('.vars code').forEach(c => c.onclick = () => { copiarTexto(c.textContent); toast('Copiado: ' + c.textContent); });
   document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
