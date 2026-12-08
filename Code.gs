@@ -1,7 +1,7 @@
 /**
  * ============================================================
  *  ANIVERSARIANTES – mensagens de aniversário para empresas
- *  Google Sheets + Apps Script (Web App)  •  versão 2.2
+ *  Google Sheets + Apps Script (Web App)  •  versão 3.0
  *  Desenvolvido por Adilton Andre
  * ============================================================
  *  Arquivos: Code.gs, Index.html, Estilo.html, Script.html e
@@ -16,16 +16,16 @@
  * ============================================================
  */
 
-const VERSAO = '2.2';
+const VERSAO = '3.0';
 const ABA = { FUNC: 'Funcionarios', CFG: 'Config', MSG: 'Mensagens', LOG: 'Log', USR: 'Usuarios' };
 const CAB_FUNC = ['ID', 'Nome', 'Apelido', 'Nascimento', 'Cargo', 'Setor', 'WhatsApp',
-  'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini'];
+  'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini', 'Sexo', 'ModeloCartao'];
 const CAB_LOG = ['DataHora', 'FuncionarioID', 'Nome', 'Canal', 'Destino', 'Status', 'Detalhe', 'Usuario'];
 const CAB_USR = ['Usuario', 'Nome', 'Perfil', 'Ativo', 'Hash', 'Salt', 'CriadoEm', 'UltimoAcesso'];
 const SENSIVEIS = ['API_TOKEN', 'API_CLIENT_TOKEN'];
 const CHAVES_EMPRESA = ['INSTITUICAO', 'EMPRESA_CNPJ', 'EMPRESA_ENDERECO', 'EMPRESA_CIDADE', 'EMPRESA_TELEFONE',
   'EMPRESA_EMAIL', 'EMPRESA_SITE', 'EMPRESA_INSTAGRAM', 'COR_PRIMARIA', 'COR_DESTAQUE'];
-const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
+const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
 const SESSAO_SEG = 21600; // 6 horas (máximo do CacheService)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -42,6 +42,18 @@ const CONFIG_PADRAO = [
   ['COR_PRIMARIA', '#0E2A5A', 'Cor principal (fundo do cartão e do app)'],
   ['COR_DESTAQUE', '#F4C542', 'Cor de destaque (títulos e detalhes)'],
   ['FRASE_CARTAO', 'Que seu novo ciclo seja repleto de saúde, paz e muitas conquistas!', 'Frase curta impressa no cartão'],
+  ['CARTAO_MODELO', '1', 'Modelo padrão do cartão: 1 Polaroid, 2 Moderno, 3 Festa'],
+  ['CARTAO_FOTO_FUNDO', '28', 'Quanto a foto aparece no fundo do cartão, de 0 a 30 (%)'],
+  ['CARTAO_TITULO', 'Feliz Aniversário!', 'Título do cartão'],
+  ['SAUDACAO_F', 'Parabéns, querida {primeiro_nome}!', 'Saudação no cartão – feminino'],
+  ['SAUDACAO_M', 'Parabéns, querido {primeiro_nome}!', 'Saudação no cartão – masculino'],
+  ['SAUDACAO_N', 'Parabéns, {primeiro_nome}!', 'Saudação no cartão – sexo não informado'],
+  ['COR_F_FUNDO', '#6B2D5C', 'Cartão feminino – fundo'],
+  ['COR_F_DESTAQUE', '#F6C1CF', 'Cartão feminino – destaque'],
+  ['COR_F_ACENTO', '#E8B04B', 'Cartão feminino – detalhes'],
+  ['COR_M_FUNDO', '#0F2744', 'Cartão masculino – fundo'],
+  ['COR_M_DESTAQUE', '#E3B23C', 'Cartão masculino – destaque'],
+  ['COR_M_ACENTO', '#3FA7A0', 'Cartão masculino – detalhes'],
   ['API_PROVEDOR', 'NENHUM', 'NENHUM, EVOLUTION ou ZAPI'],
   ['API_URL', '', 'Evolution API: endereço do servidor'],
   ['API_INSTANCIA', '', 'Evolution: nome da instância | Z-API: ID da instância'],
@@ -56,7 +68,9 @@ const CONFIG_PADRAO = [
   ['HORA_ENVIO', '8', 'Hora do envio automático (0 a 23)'],
   ['EMAIL_RH', '', 'E-mail que recebe o resumo diário'],
   ['LOGO_ID', '', '(automático) logo / brasão'],
-  ['MODELO_SLIDES_ID', '', '(automático) modelo do cartão'],
+  ['MODELO_SLIDES_ID', '', '(automático) modelo antigo (versões 1 e 2)'],
+  ['MODELOS_CARTAO', '{}', '(automático) modelos 9:16 gerados'],
+  ['PASTA_MODELOS_ID', '', '(automático)'],
   ['PASTA_RAIZ_ID', '', '(automático)'],
   ['PASTA_FOTOS_ID', '', '(automático)'],
   ['PASTA_CARTOES_ID', '', '(automático)'],
@@ -127,7 +141,8 @@ function estruturaPlanilha_() {
   // Planilha copiada de outra empresa? Não reaproveita pastas/modelo/logo da original.
   const cfg = getConfig_();
   if (cfg.PLANILHA_ID && cfg.PLANILHA_ID !== s.getId()) {
-    ['MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID'].forEach(k => setConfig_(k, ''));
+    ['MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'PASTA_MODELOS_ID', 'LOGO_ID'].forEach(k => setConfig_(k, ''));
+    setConfig_('MODELOS_CARTAO', '{}');
   }
   setConfig_('PLANILHA_ID', s.getId());
   setConfig_('VERSAO_ESTRUTURA', VERSAO);
@@ -167,6 +182,7 @@ function estruturaDrive_() {
   trazer(cfg.PASTA_FOTOS_ID, true);
   trazer(cfg.PASTA_CARTOES_ID, true);
   trazer(cfg.MODELO_SLIDES_ID, false);
+  trazer(cfg.PASTA_MODELOS_ID, true);
   trazer(cfg.LOGO_ID, false);
 
   // Pastas antigas criadas pelo sistema que ficaram vazias vão para a lixeira
@@ -181,7 +197,7 @@ function estruturaDrive_() {
   if (!existe_(cfg.PASTA_FOTOS_ID)) setConfig_('PASTA_FOTOS_ID', raiz.createFolder('Fotos dos colaboradores').getId());
   if (!existe_(cfg.PASTA_CARTOES_ID)) setConfig_('PASTA_CARTOES_ID', raiz.createFolder('Cartões gerados').getId());
   cfg = getConfig_();
-  if (!existe_(cfg.MODELO_SLIDES_ID)) setConfig_('MODELO_SLIDES_ID', criarModeloCartao_(raiz, cfg));
+  pastaModelos_(cfg);
 }
 
 /** Pasta onde está a planilha (ou uma pasta própria, se a planilha estiver na raiz do Drive). */
@@ -232,16 +248,22 @@ function formatarAbaFuncionarios_(f) {
     'Preenchido pelo app ao enviar a foto. Também aceita o link de uma imagem do Google Drive.',
     'Opcional: mensagem só para esta pessoa (substitui a mensagem padrão).',
     'SIM = recebe mensagens / NAO = desativado (ex.: saiu da empresa).',
-    'Miniatura da foto (uso interno do app).'
+    'Miniatura da foto (uso interno do app).',
+    'F = feminino, M = masculino. Define as cores e o "querida/querido" do cartão. Vazio = cores da empresa.',
+    'Opcional: modelo de cartão só para esta pessoa (1 Polaroid, 2 Moderno, 3 Festa). Vazio = modelo padrão.'
   ];
   f.getRange(1, 1, 1, notas.length).setNotes([notas]);
-  const larguras = [90, 260, 120, 110, 170, 150, 140, 140, 140, 110, 260, 70, 60];
+  const larguras = [90, 260, 120, 110, 170, 150, 140, 140, 140, 110, 260, 70, 60, 60, 110];
   larguras.forEach((w, i) => f.setColumnWidth(i + 1, w));
   f.getRange(2, 1, f.getMaxRows() - 1, 1).setFontColor('#9AA5BC');
 
   const regraAtivo = SpreadsheetApp.newDataValidation().requireValueInList(['SIM', 'NAO'], true)
     .setAllowInvalid(false).setHelpText('Escolha SIM ou NAO').build();
   f.getRange(2, 12, f.getMaxRows() - 1, 1).setDataValidation(regraAtivo);
+  f.getRange(2, 14, f.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['F', 'M'], true).setAllowInvalid(true).setHelpText('F = feminino, M = masculino').build());
+  f.getRange(2, 15, f.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['1', '2', '3'], true).setAllowInvalid(true).setHelpText('1 Polaroid, 2 Moderno, 3 Festa (vazio = padrão)').build());
   const regraData = SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(true)
     .setHelpText('Digite a data no formato dd/mm/aaaa').build();
   f.getRange(2, 4, f.getMaxRows() - 1, 1).setDataValidation(regraData);
@@ -414,7 +436,9 @@ function lerFuncionarios_() {
       fotoId: extrairId_(r[9]),
       msgCustom: String(r[10] || '').trim(),
       ativo: !/^(n|nao|não|false|0|inativo)$/i.test(String(r[11]).trim()),
-      fotoMini: /^data:image\//.test(String(r[12])) ? String(r[12]) : ''
+      fotoMini: /^data:image\//.test(String(r[12])) ? String(r[12]) : '',
+      sexo: normalizarSexo_(r[13]),
+      modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : ''
     };
   }).filter(f => f.id && f.nome);
 }
@@ -460,7 +484,15 @@ function pendencias_(f) {
   if (!normalizarFone_(f.whatsapp)) p.push('WhatsApp');
   if (!f.cargo && !f.setor) p.push('cargo/setor');
   if (!f.dia) p.push('nascimento');
+  if (!f.sexo) p.push('sexo');
   return p;
+}
+
+function normalizarSexo_(v) {
+  const s = String(v || '').trim().toUpperCase();
+  if (/^(F|FEM|FEMININO|MULHER)$/.test(s)) return 'F';
+  if (/^(M|MASC|MASCULINO|HOMEM)$/.test(s)) return 'M';
+  return '';
 }
 
 function buscarFunc_(id) {
@@ -474,7 +506,7 @@ function resumo_(f) {
     id: f.id, nome: f.nome, apelido: f.apelido, nascimento: f.nascimento, diaMes: f.diaMes,
     cargo: f.cargo, setor: f.setor, whatsapp: f.whatsapp, whatsappNorm: normalizarFone_(f.whatsapp),
     instagram: f.instagram, facebook: f.facebook, temFoto: !!f.fotoId, fotoMini: f.fotoMini,
-    msgCustom: f.msgCustom, ativo: f.ativo, pendencias: pendencias_(f)
+    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f)
   };
 }
 
@@ -588,7 +620,8 @@ function preencher_(txt, f, cfg) {
   const mapa = {
     '{nome}': f.nome, '{primeiro_nome}': primeiro, '{apelido}': primeiro,
     '{cargo}': f.cargo, '{setor}': f.setor, '{empresa}': cfg.INSTITUICAO, '{instituicao}': cfg.INSTITUICAO,
-    '{cidade}': cfg.EMPRESA_CIDADE, '{data}': f.diaMes
+    '{cidade}': cfg.EMPRESA_CIDADE, '{data}': f.diaMes,
+    '{querido}': f.sexo === 'F' ? 'querida' : f.sexo === 'M' ? 'querido' : 'querido(a)'
   };
   Object.keys(mapa).forEach(k => txt = txt.split(k).join(mapa[k] || ''));
   return txt.replace(/\(\s*\)/g, '').replace(/,?\s*do setor\s*([,.!])/g, '$1')
@@ -602,97 +635,215 @@ function rgbHex_(a) { return '#' + a.map(v => ('0' + Math.round(Math.max(0, Math
 function misturar_(a, b, t) { const x = hexRgb_(a), y = hexRgb_(b); return rgbHex_(x.map((v, i) => v + (y[i] - v) * t)); }
 function luminancia_(h) { const [r, g, b] = hexRgb_(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
 
-/* ======================= CARTÃO (Google Slides) ======================= */
+/* ======================= CARTÃO 9:16 (Google Slides) =======================
+ *  3 modelos (1 Polaroid, 2 Moderno, 3 Festa) × 3 variantes de cor:
+ *  F = feminino, M = masculino, N = não informado (usa as cores da empresa).
+ *  Os modelos ficam na pasta "Modelos do cartão" e são recriados sozinhos
+ *  quando as cores ou a intensidade da foto de fundo mudam.
+ * ========================================================================== */
 
-function criarModeloCartao_(pasta, cfg) {
-  const W = 540, H = 675; // 4:5 (ideal para WhatsApp e Instagram)
-  const P = cfg.COR_PRIMARIA, D = cfg.COR_DESTAQUE;
-  const escuro = luminancia_(P) < 0.6;
-  const texto = escuro ? '#FFFFFF' : '#1B2333';
-  const texto2 = escuro ? misturar_(P, '#FFFFFF', 0.75) : misturar_(P, '#000000', 0.6);
-  const claro = misturar_(P, escuro ? '#FFFFFF' : '#000000', 0.18);
-  const rodape = misturar_(P, '#000000', 0.35);
+const VERSAO_MODELOS = '3';
+const NOMES_MODELOS = { '1': 'Polaroid', '2': 'Moderno', '3': 'Festa' };
+const W916 = 540, H916 = 960;
 
-  const p = Slides.Presentations.create({
-    title: 'Modelo – Cartão de Aniversário – ' + (cfg.INSTITUICAO || 'Empresa'),
-    pageSize: { width: { magnitude: W, unit: 'PT' }, height: { magnitude: H, unit: 'PT' } }
+function corValida_(c, padrao) { return /^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c).toUpperCase() : padrao; }
+
+function paleta_(cfg, sexo) {
+  let fundo, destaque, acento;
+  if (sexo === 'F') {
+    fundo = corValida_(cfg.COR_F_FUNDO, '#6B2D5C'); destaque = corValida_(cfg.COR_F_DESTAQUE, '#F6C1CF'); acento = corValida_(cfg.COR_F_ACENTO, '#E8B04B');
+  } else if (sexo === 'M') {
+    fundo = corValida_(cfg.COR_M_FUNDO, '#0F2744'); destaque = corValida_(cfg.COR_M_DESTAQUE, '#E3B23C'); acento = corValida_(cfg.COR_M_ACENTO, '#3FA7A0');
+  } else {
+    fundo = corValida_(cfg.COR_PRIMARIA, '#0E2A5A'); destaque = corValida_(cfg.COR_DESTAQUE, '#F4C542'); acento = misturar_(destaque, '#FFFFFF', 0.35);
+  }
+  const escuroFundo = luminancia_(fundo) < 0.6;
+  return {
+    fundo: fundo, destaque: destaque, acento: acento,
+    escuro: misturar_(fundo, '#000000', 0.35),
+    texto: escuroFundo ? '#FFFFFF' : '#1B2333',
+    claro: misturar_(fundo, escuroFundo ? '#FFFFFF' : '#000000', 0.18)
+  };
+}
+
+function intensidadeFundo_(cfg) {
+  const v = parseInt(cfg.CARTAO_FOTO_FUNDO, 10);
+  return isNaN(v) ? 28 : Math.max(0, Math.min(30, v));
+}
+
+/** Muda sempre que algo que afeta o desenho dos modelos muda. */
+function assinaturaModelos_(cfg) {
+  const k = ['COR_F_FUNDO', 'COR_F_DESTAQUE', 'COR_F_ACENTO', 'COR_M_FUNDO', 'COR_M_DESTAQUE', 'COR_M_ACENTO',
+    'COR_PRIMARIA', 'COR_DESTAQUE', 'CARTAO_FOTO_FUNDO'].map(x => cfg[x]).join('|');
+  return hash_(VERSAO_MODELOS + '|' + k).toString(36);
+}
+
+/** Devolve o ID do modelo (num + sexo), criando ou recriando quando preciso. */
+function obterModelo_(cfg, num, sexo) {
+  const sig = assinaturaModelos_(cfg);
+  let mapa = {};
+  try { mapa = JSON.parse(cfg.MODELOS_CARTAO || '{}'); } catch (e) { }
+  if (mapa._sig !== sig) {
+    Object.keys(mapa).forEach(k => { if (k !== '_sig' && existe_(mapa[k])) DriveApp.getFileById(mapa[k]).setTrashed(true); });
+    mapa = { _sig: sig };
+  }
+  const chave = num + sexo;
+  if (!existe_(mapa[chave])) {
+    mapa[chave] = criarModeloVariante_(cfg, num, sexo);
+    setConfig_('MODELOS_CARTAO', JSON.stringify(mapa));
+    cfg.MODELOS_CARTAO = JSON.stringify(mapa);
+  }
+  return mapa[chave];
+}
+
+/** Apaga os modelos atuais para que sejam recriados (botão "Recriar modelos"). */
+function recriarModelo_() {
+  const cfg = getConfig_();
+  let mapa = {};
+  try { mapa = JSON.parse(cfg.MODELOS_CARTAO || '{}'); } catch (e) { }
+  Object.keys(mapa).forEach(k => { if (k !== '_sig' && existe_(mapa[k])) DriveApp.getFileById(mapa[k]).setTrashed(true); });
+  setConfig_('MODELOS_CARTAO', '{}');
+}
+
+/* ---------- Ferramentas de desenho (cada elemento recebe uma ordem "z") ---------- */
+
+function desenho_(slide) {
+  let z = 0;
+  const marca = (el, titulo) => { el.setDescription('z:' + (++z)); if (titulo) el.setTitle(titulo); return el; };
+  const forma = (tipo, x, y, w, h, cor, alfa, rot, titulo) => {
+    const s = slide.insertShape(tipo, x, y, w, h);
+    s.getFill().setSolidFill(cor, alfa == null ? 1 : alfa);
+    s.getBorder().setTransparent();
+    if (rot) s.setRotation(rot);
+    return marca(s, titulo);
+  };
+  return {
+    ret: (x, y, w, h, cor, alfa, rot, titulo) => forma(SlidesApp.ShapeType.RECTANGLE, x, y, w, h, cor, alfa, rot, titulo),
+    arred: (x, y, w, h, cor, alfa, rot, titulo) => forma(SlidesApp.ShapeType.ROUND_RECTANGLE, x, y, w, h, cor, alfa, rot, titulo),
+    elipse: (x, y, w, h, cor, alfa) => forma(SlidesApp.ShapeType.ELLIPSE, x, y, w, h, cor, alfa),
+    texto: (txt, x, y, w, h, o) => {
+      o = o || {};
+      const tb = slide.insertTextBox(txt, x, y, w, h);
+      const t = tb.getText();
+      t.getTextStyle().setFontFamily(o.fonte || 'Montserrat').setFontSize(o.tam || 14)
+        .setForegroundColor(o.cor || '#FFFFFF').setBold(!!o.negrito).setItalic(!!o.italico);
+      t.getParagraphStyle().setParagraphAlignment(o.esq ? SlidesApp.ParagraphAlignment.START : SlidesApp.ParagraphAlignment.CENTER);
+      if (o.linha) t.getParagraphStyle().setLineSpacing(o.linha);
+      tb.setContentAlignment(o.topo ? SlidesApp.ContentAlignment.TOP : SlidesApp.ContentAlignment.MIDDLE);
+      if (o.rot) tb.setRotation(o.rot);
+      return marca(tb);
+    },
+    foto: (x, y, w, h, titulo, cor, rot) => {
+      const s = forma(SlidesApp.ShapeType.RECTANGLE, x, y, w, h, cor || '#DDE3EE', 1, rot, titulo);
+      s.getText().setText(titulo === 'FOTO_FUNDO' ? '' : 'FOTO');
+      return s;
+    }
+  };
+}
+
+function confete_(d, p, n, seed, zona) {
+  const cores = [p.destaque, p.acento, '#FFFFFF', '#FF7A8A'];
+  let s = seed;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * W916, y = rnd() * 840, t = 5 + rnd() * 9, r = rnd() * 90;
+    if (zona && x > zona[0] && x < zona[2] && y > zona[1] && y < zona[3]) continue;
+    if (i % 3 === 0) d.ret(x, y, t, t * 0.45, cores[i % 4], 0.9, r);
+    else d.elipse(x, y, t, t, cores[i % 4], 0.9);
+  }
+}
+
+function fundoComFoto_(d, p, cfg) {
+  d.foto(0, 0, W916, H916, 'FOTO_FUNDO', p.fundo);                 // foto da pessoa em tela cheia
+  d.ret(0, 0, W916, H916, p.fundo, 1 - intensidadeFundo_(cfg) / 100); // véu: deixa a foto com no máximo 30%
+}
+
+function rodape916_(d, p) {
+  d.ret(0, 864, W916, 96, p.escuro, 0.92);
+  d.arred(24, 885, 54, 54, '#FFFFFF', 1, 0, 'LOGO_FUNDO');
+  d.ret(28, 889, 46, 46, '#FFFFFF', 1, 0, 'LOGO');
+  d.texto('{{INSTITUICAO}}', 92, 880, 428, 32, { tam: 14, negrito: true });
+  d.texto('{{DATA}}', 92, 910, 428, 24, { tam: 10.5, cor: misturar_(p.escuro, '#FFFFFF', 0.78) });
+}
+
+function modeloPolaroid_(d, p, cfg) {
+  fundoComFoto_(d, p, cfg);
+  confete_(d, p, 40, 3, [90, 150, 450, 700]);
+  d.texto('{{TITULO}}', 20, 48, 500, 92, { fonte: 'Great Vibes', tam: 60, cor: p.destaque });
+  d.ret(120, 160, 300, 360, '#FFFFFF', 1, -4);
+  d.foto(133.9, 176.1, 268, 268, 'FOTO', '#DDE3EE', -4);
+  d.texto('{{SAUDACAO}}', 129.5, 455.7, 300, 40, { fonte: 'Dancing Script', tam: 22, negrito: true, cor: '#333333', rot: -4 });
+  d.texto('{{NOME}}', 20, 556, 500, 50, { tam: 28, negrito: true, cor: p.texto });
+  d.texto('{{CARGO}}', 20, 604, 500, 26, { tam: 13, negrito: true, cor: p.destaque });
+  d.ret(245, 642, 50, 3, p.destaque);
+  d.texto('{{FRASE}}', 60, 656, 420, 100, { tam: 17, italico: true, cor: p.texto });
+  rodape916_(d, p);
+}
+
+function modeloModerno_(d, p, cfg) {
+  fundoComFoto_(d, p, cfg);
+  d.foto(0, 0, W916, 520, 'FOTO');
+  d.ret(-20, 440, 580, 150, p.fundo, 1, -7);
+  d.ret(-20, 420, 580, 14, p.destaque, 1, -7);
+  d.texto('{{TITULO_MAIUSCULO}}', 40, 522, 470, 150, { fonte: 'Oswald', tam: 58, negrito: true, cor: p.destaque, esq: true, topo: true, linha: 90 });
+  d.texto('{{NOME}}', 40, 670, 470, 42, { tam: 26, negrito: true, cor: p.texto, esq: true });
+  d.texto('{{CARGO}}', 40, 710, 470, 24, { tam: 13, negrito: true, cor: p.acento, esq: true });
+  d.texto('{{SAUDACAO}} {{FRASE}}', 40, 742, 460, 104, { tam: 15, cor: p.texto, esq: true, topo: true });
+  rodape916_(d, p);
+}
+
+function modeloFesta_(d, p, cfg) {
+  fundoComFoto_(d, p, cfg);
+  confete_(d, p, 50, 11, [110, 230, 430, 700]);
+  [[28, 120, p.destaque, 70], [78, 70, p.acento, 56], [440, 96, p.destaque, 66], [392, 150, '#FF7A8A', 52]].forEach(b => {
+    d.elipse(b[0], b[1], b[3], b[3] * 1.2, b[2], 0.95);
+    d.ret(b[0] + b[3] / 2, b[1] + b[3] * 1.2, 1.5, 90, '#FFFFFF', 0.6);
   });
-  const id = p.presentationId;
+  d.texto('HOJE É DIA DE', 20, 54, 500, 30, { tam: 18, negrito: true, cor: p.texto });
+  d.texto('Festa!', 20, 82, 500, 72, { fonte: 'Playfair Display', tam: 52, negrito: true, cor: p.destaque });
+  d.arred(110, 220, 320, 320, '#FFFFFF');
+  d.foto(122, 232, 296, 296, 'FOTO');
+  d.texto('{{TITULO}}', 20, 552, 500, 76, { fonte: 'Great Vibes', tam: 50, cor: p.texto });
+  d.texto('{{NOME}}', 20, 628, 500, 44, { tam: 27, negrito: true, cor: p.destaque });
+  d.texto('{{CARGO}}', 20, 670, 500, 24, { tam: 13, negrito: true, cor: p.texto });
+  d.texto('{{FRASE}}', 70, 702, 400, 100, { tam: 16, italico: true, cor: p.texto });
+  rodape916_(d, p);
+}
+
+function criarModeloVariante_(cfg, num, sexo) {
+  const nomeSexo = { F: 'Feminino', M: 'Masculino', N: 'Cores da empresa' }[sexo];
+  const p = paleta_(cfg, sexo);
+  const pres0 = Slides.Presentations.create({
+    title: 'Cartão ' + num + ' – ' + NOMES_MODELOS[num] + ' – ' + nomeSexo,
+    pageSize: { width: { magnitude: W916, unit: 'PT' }, height: { magnitude: H916, unit: 'PT' } }
+  });
+  const id = pres0.presentationId;
   const pres = SlidesApp.openById(id);
   const slide = pres.getSlides()[0] || pres.appendSlide(SlidesApp.PredefinedLayout.BLANK);
   slide.getPageElements().forEach(e => e.remove());
-  slide.getBackground().setSolidFill(P);
-
-  const circ = (x, y, s, cor, a) => {
-    const c = slide.insertShape(SlidesApp.ShapeType.ELLIPSE, x, y, s, s);
-    c.getFill().setSolidFill(cor, a); c.getBorder().setTransparent();
-  };
-  circ(-120, -120, 320, claro, 0.6);
-  circ(380, -80, 260, D, 0.18);
-  circ(-90, 500, 240, D, 0.14);
-  circ(400, 470, 300, claro, 0.55);
-
-  const cores = [D, '#FF6B6B', '#4ECDC4', '#FFFFFF', '#A78BFA'];
-  let seed = 7;
-  const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-  for (let i = 0; i < 36; i++) {
-    const x = i % 2 ? rnd() * 105 : 432 + rnd() * 95;
-    const y = 15 + rnd() * 570;
-    const t = 4 + rnd() * 8;
-    const ret = i % 3 === 0;
-    const c = slide.insertShape(ret ? SlidesApp.ShapeType.RECTANGLE : SlidesApp.ShapeType.ELLIPSE, x, y, t, ret ? t * 0.5 : t);
-    c.getFill().setSolidFill(cores[i % cores.length], 0.85); c.getBorder().setTransparent();
-    if (ret) c.setRotation(rnd() * 90);
-  }
-
-  caixa_(slide, 'Feliz Aniversário!', 20, 26, 500, 74, { font: 'Great Vibes', size: 48, cor: D });
-
-  const moldura = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, 122, 108, 296, 296);
-  moldura.getFill().setSolidFill('#FFFFFF'); moldura.getBorder().setTransparent();
-
-  const foto = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 132, 118, 276, 276);
-  foto.getFill().setSolidFill(misturar_(P, '#FFFFFF', 0.85)); foto.getBorder().setTransparent();
-  foto.setTitle('FOTO');
-  foto.setDescription('Não apague: a foto do aniversariante entra aqui.');
-  foto.getText().setText('FOTO');
-  foto.getText().getTextStyle().setFontFamily('Montserrat').setFontSize(28).setForegroundColor(P).setBold(true);
-  foto.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
-  foto.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
-
-  caixa_(slide, '{{NOME}}', 20, 416, 500, 54, { size: 26, bold: true, cor: texto });
-  caixa_(slide, '{{CARGO}}', 20, 468, 500, 26, { size: 13, cor: D, bold: true });
-  const linha = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 245, 500, 50, 3);
-  linha.getFill().setSolidFill(D); linha.getBorder().setTransparent();
-  caixa_(slide, '{{FRASE}}', 50, 508, 440, 84, { size: 14, italic: true, cor: texto });
-
-  const rod = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 0, 600, W, 75);
-  rod.getFill().setSolidFill(rodape); rod.getBorder().setTransparent();
-
-  // Logo / brasão: selo branco à esquerda do rodapé
-  const selo = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, 16, 607, 62, 62);
-  selo.getFill().setSolidFill('#FFFFFF'); selo.getBorder().setTransparent();
-  selo.setTitle('LOGO_FUNDO');
-  const logo = slide.insertShape(SlidesApp.ShapeType.RECTANGLE, 20, 611, 54, 54);
-  logo.getFill().setSolidFill('#FFFFFF'); logo.getBorder().setTransparent();
-  logo.setTitle('LOGO');
-  logo.setDescription('Não apague: o logo/brasão da empresa entra aqui.');
-
-  caixa_(slide, '{{INSTITUICAO}}', 86, 610, 368, 30, { size: 13, bold: true, cor: '#FFFFFF' });
-  caixa_(slide, '{{DATA}}', 86, 638, 368, 24, { size: 10.5, cor: misturar_(rodape, '#FFFFFF', 0.75) });
-
+  slide.getBackground().setSolidFill(p.fundo);
+  const d = desenho_(slide);
+  ({ '1': modeloPolaroid_, '2': modeloModerno_, '3': modeloFesta_ }[num] || modeloPolaroid_)(d, p, cfg);
   pres.saveAndClose();
-  DriveApp.getFileById(id).moveTo(pasta);
+  DriveApp.getFileById(id).moveTo(DriveApp.getFolderById(pastaModelos_(cfg)));
   return id;
 }
 
-function caixa_(slide, txt, x, y, w, h, o) {
-  const tb = slide.insertTextBox(txt, x, y, w, h);
-  const t = tb.getText();
-  t.getTextStyle().setFontFamily(o.font || 'Montserrat').setFontSize(o.size || 14)
-    .setForegroundColor(o.cor || '#FFFFFF').setBold(!!o.bold).setItalic(!!o.italic);
-  t.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
-  tb.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
-  return tb;
+function pastaModelos_(cfg) {
+  if (existe_(cfg.PASTA_MODELOS_ID)) return cfg.PASTA_MODELOS_ID;
+  const id = DriveApp.getFolderById(cfg.PASTA_RAIZ_ID).createFolder('Modelos do cartão').getId();
+  setConfig_('PASTA_MODELOS_ID', id);
+  cfg.PASTA_MODELOS_ID = id;
+  return id;
+}
+
+/** Recoloca os elementos na ordem original (a troca por imagem pode mudar a camada). */
+function reordenar_(slide) {
+  const z = e => { const m = String(e.getDescription() || '').match(/^z:(\d+)/); return m ? +m[1] : null; };
+  const els = slide.getPageElements().filter(e => z(e) !== null);
+  const ordem = els.map(z);
+  if (ordem.every((v, i) => i === 0 || v > ordem[i - 1])) return;
+  els.sort((a, b) => z(a) - z(b)).forEach(e => e.bringToFront());
 }
 
 function nomeCartao_(f) {
@@ -706,9 +857,15 @@ function obterBlob_(id) {
   try { return DriveApp.getFileById(id).getBlob(); } catch (e) { return null; }
 }
 
+function sexoDe_(f) { return f.sexo === 'F' || f.sexo === 'M' ? f.sexo : 'N'; }
+function modeloDe_(f, cfg) { return NOMES_MODELOS[f.modelo] ? f.modelo : (NOMES_MODELOS[cfg.CARTAO_MODELO] ? cfg.CARTAO_MODELO : '1'); }
+
 /** Gera (ou reaproveita) o cartão JPG do dia. Retorna o arquivo do Drive. */
-function gerarCartao_(f, cfg, forcar) {
-  const nomeArq = 'cartao_' + hojePartes_().map(pad_).join('') + '_' + f.id + '.jpg';
+function gerarCartao_(f, cfg, forcar, sufixo) {
+  const sexo = sexoDe_(f), num = modeloDe_(f, cfg);
+  const modeloId = obterModelo_(cfg, num, sexo);
+  const nomeArq = 'cartao_' + hojePartes_().map(pad_).join('') + '_' + f.id + '_' + num + sexo + '_' +
+    assinaturaModelos_(cfg).slice(0, 5) + (sufixo || '') + '.jpg';
   const pasta = DriveApp.getFolderById(cfg.PASTA_CARTOES_ID);
   const it = pasta.getFilesByName(nomeArq);
   if (it.hasNext()) {
@@ -716,43 +873,53 @@ function gerarCartao_(f, cfg, forcar) {
     if (!forcar) return ex;
     ex.setTrashed(true);
   }
-  const copia = DriveApp.getFileById(cfg.MODELO_SLIDES_ID).makeCopy('tmp_' + nomeArq, pasta);
+  const copia = DriveApp.getFileById(modeloId).makeCopy('tmp_' + nomeArq, pasta);
   try {
     const pres = SlidesApp.openById(copia.getId());
     const slide = pres.getSlides()[0];
     const slideId = slide.getObjectId();
+    const titulo = cfg.CARTAO_TITULO || 'Feliz Aniversário!';
     const trocas = {
+      '{{TITULO_MAIUSCULO}}': titulo.toUpperCase(), '{{TITULO}}': titulo,
+      '{{SAUDACAO}}': preencher_(cfg['SAUDACAO_' + sexo] || 'Parabéns, {primeiro_nome}!', f, cfg),
       '{{NOME}}': nomeCartao_(f), '{{CARGO}}': f.cargo || f.setor || '',
       '{{FRASE}}': cfg.FRASE_CARTAO || '', '{{INSTITUICAO}}': cfg.INSTITUICAO || '',
       '{{DATA}}': (cfg.EMPRESA_CIDADE ? cfg.EMPRESA_CIDADE + ', ' : '') + dataExtenso_(),
       '{{CIDADE}}': cfg.EMPRESA_CIDADE || '', '{{SETOR}}': f.setor || '',
       '{{PRIMEIRO_NOME}}': f.apelido || f.nome.split(/\s+/)[0],
-      '{{SITE}}': cfg.EMPRESA_SITE || '', '{{TELEFONE}}': cfg.EMPRESA_TELEFONE || '',
-      '{{INSTAGRAM}}': cfg.EMPRESA_INSTAGRAM || ''
+      '{{SITE}}': cfg.EMPRESA_SITE || '', '{{TELEFONE}}': cfg.EMPRESA_TELEFONE || '', '{{INSTAGRAM}}': cfg.EMPRESA_INSTAGRAM || ''
     };
     Object.keys(trocas).forEach(k => pres.replaceAllText(k, trocas[k]));
 
-    const porTitulo = t => slide.getPageElements().filter(e => e.getTitle && e.getTitle() === t);
+    const porTitulo = t => slide.getPageElements().filter(e => e.getTitle() === t);
+    const trocarPorImagem = (el, blob, recortar) => {
+      const desc = el.getDescription(), tit = el.getTitle();
+      const img = el.asShape().replaceWithImage(blob, recortar);
+      img.setDescription(desc); img.setTitle(tit);
+      return img;
+    };
+    const foto = obterBlob_(f.fotoId);
 
-    porTitulo('FOTO').forEach(ph => {
-      const foto = obterBlob_(f.fotoId);
-      if (foto) ph.asShape().replaceWithImage(foto, true);
+    porTitulo('FOTO_FUNDO').forEach(el => { if (foto) trocarPorImagem(el, foto, true); else el.remove(); });
+    porTitulo('FOTO').forEach(el => {
+      if (foto) trocarPorImagem(el, foto, true);
       else {
         const ini = f.nome.split(/\s+/).filter(Boolean);
-        const sh = ph.asShape();
-        sh.getText().setText((ini[0][0] + (ini.length > 1 ? ini[ini.length - 1][0] : '')).toUpperCase());
-        sh.getText().getTextStyle().setFontSize(96);
+        const t = el.asShape().getText();
+        t.setText((ini[0][0] + (ini.length > 1 ? ini[ini.length - 1][0] : '')).toUpperCase());
+        t.getTextStyle().setFontFamily('Montserrat').setFontSize(96).setBold(true).setForegroundColor('#8A96AD');
+        t.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.CENTER);
+        el.asShape().setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
       }
     });
-
     const logo = obterBlob_(cfg.LOGO_ID);
-    porTitulo('LOGO').forEach(ph => { if (logo) ph.asShape().replaceWithImage(logo, false); else ph.remove(); });
+    porTitulo('LOGO').forEach(el => { if (logo) trocarPorImagem(el, logo, false); else el.remove(); });
     if (!logo) porTitulo('LOGO_FUNDO').forEach(e => e.remove());
 
+    reordenar_(slide);
     pres.saveAndClose();
 
-    const thumb = Slides.Presentations.Pages.getThumbnail(copia.getId(), slideId,
-      { 'thumbnailProperties.thumbnailSize': 'LARGE' });
+    const thumb = Slides.Presentations.Pages.getThumbnail(copia.getId(), slideId, { 'thumbnailProperties.thumbnailSize': 'LARGE' });
     const png = UrlFetchApp.fetch(thumb.contentUrl).getBlob();
     return pasta.createFile(png.getAs('image/jpeg').setName(nomeArq));
   } finally {
@@ -861,8 +1028,8 @@ function enviarAgoraMenu() {
 }
 
 function abrirModeloMenu() {
-  const url = 'https://docs.google.com/presentation/d/' + getConfig_().MODELO_SLIDES_ID + '/edit';
-  const html = HtmlService.createHtmlOutput('<p><a href="' + url + '" target="_blank">Abrir modelo do cartão</a></p><p style="font:12px sans-serif">Mantenha os textos {{NOME}}, {{CARGO}}, {{FRASE}}, {{INSTITUICAO}}, {{DATA}} e as caixas com texto alternativo "FOTO" e "LOGO".</p>').setWidth(380).setHeight(160);
+  const url = 'https://drive.google.com/drive/folders/' + pastaModelos_(getConfig_());
+  const html = HtmlService.createHtmlOutput('<p><a href="' + url + '" target="_blank">Abrir a pasta dos modelos do cartão</a></p><p style="font:12px sans-serif">Os modelos são criados pelo app e recriados quando você muda as cores. Para personalizar, use Ajustes → Cartão no app.</p>').setWidth(380).setHeight(160);
   SpreadsheetApp.getUi().showModalDialog(html, 'Modelo do cartão');
 }
 
@@ -970,12 +1137,9 @@ function api_primeiroAcesso(dados, logoDataUrl) {
     validarSenha_(dados.senha);
 
     CHAVES_EMPRESA.forEach(k => { if (dados[k] != null) setConfig_(k, String(dados[k]).trim()); });
-    const modeloAntigo = getConfig_().MODELO_SLIDES_ID;
     estruturaDrive_();
     let cfg = getConfig_();
     if (logoDataUrl) setConfig_('LOGO_ID', salvarImagem_(logoDataUrl, 'logo.png', cfg.PASTA_RAIZ_ID, cfg.LOGO_ID));
-    // Instalação vinda da versão 1: recria o modelo com logo e cores
-    if (modeloAntigo && modeloAntigo === getConfig_().MODELO_SLIDES_ID) recriarModelo_();
 
     const sh = ss_().getSheetByName(ABA.USR);
     const salt = Utilities.getUuid();
@@ -1144,7 +1308,8 @@ function api_salvarFuncionario(token, d, fotoDataUrl, fotoMini, removerFoto) {
   const linha = [id, String(d.nome).trim(), String(d.apelido || '').trim(), new Date(p[0], p[1] - 1, p[2]),
     String(d.cargo || '').trim(), String(d.setor || '').trim(), String(d.whatsapp || '').trim(),
     String(d.instagram || '').trim(), String(d.facebook || '').trim(), fotoId,
-    String(d.msgCustom || '').trim(), d.ativo === false ? 'NAO' : 'SIM', mini];
+    String(d.msgCustom || '').trim(), d.ativo === false ? 'NAO' : 'SIM', mini,
+    normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : ''];
 
   const nLinha = atual ? atual.linha : sh.getLastRow() + 1;
   sh.getRange(nLinha, 7).setNumberFormat('@');
@@ -1205,7 +1370,7 @@ function api_getAjustes(token) {
     config: config,
     logo: logo ? paraDataUrl_(logo) : '',
     mensagens: lerMensagens_(),
-    modeloUrl: cfg.MODELO_SLIDES_ID ? 'https://docs.google.com/presentation/d/' + cfg.MODELO_SLIDES_ID + '/edit' : '',
+    modelosUrl: cfg.PASTA_MODELOS_ID ? 'https://drive.google.com/drive/folders/' + cfg.PASTA_MODELOS_ID : '',
     pastaUrl: cfg.PASTA_RAIZ_ID ? 'https://drive.google.com/drive/folders/' + cfg.PASTA_RAIZ_ID : '',
     planilhaUrl: ss_().getUrl(),
     autoAtivo: cfg.ENVIO_AUTOMATICO === 'SIM' && temGatilho_()
@@ -1221,7 +1386,9 @@ function api_salvarAjustes(token, valores) {
     let v = String(valores[k] == null ? '' : valores[k]).trim();
     if (SENSIVEIS.includes(k) && v === '') return;   // em branco = manter
     if (SENSIVEIS.includes(k) && v === '-') v = '';   // "-" = apagar
-    if ((k === 'COR_PRIMARIA' || k === 'COR_DESTAQUE') && !/^#[0-9a-f]{6}$/i.test(v)) return;
+    if (/^COR_/.test(k) && !/^#[0-9a-f]{6}$/i.test(v)) return;
+    if (k === 'CARTAO_FOTO_FUNDO') v = String(Math.max(0, Math.min(30, parseInt(v, 10) || 0)));
+    if (k === 'CARTAO_MODELO' && !NOMES_MODELOS[v]) return;
     setConfig_(k, v);
   });
   const cfg = getConfig_();
@@ -1287,18 +1454,22 @@ function api_testarEnvio(token, numero) {
   return { ok: true };
 }
 
-function recriarModelo_() {
-  const cfg = getConfig_();
-  const raiz = DriveApp.getFolderById(cfg.PASTA_RAIZ_ID);
-  if (existe_(cfg.MODELO_SLIDES_ID)) DriveApp.getFileById(cfg.MODELO_SLIDES_ID).setName('Modelo antigo – Cartão de Aniversário');
-  const id = criarModeloCartao_(raiz, cfg);
-  setConfig_('MODELO_SLIDES_ID', id);
-  return id;
-}
-
-/** Recria o modelo do cartão com as cores atuais (o logo entra sozinho). */
+/** Força recriar os modelos (ex.: depois de trocar o logo ou se algum modelo foi apagado). */
 function api_recriarModelo(token) {
   auth_(token, true);
-  const id = recriarModelo_();
-  return { url: 'https://docs.google.com/presentation/d/' + id + '/edit' };
+  recriarModelo_();
+  return { ok: true };
+}
+
+/** Gera um cartão de exemplo com o modelo e o sexo escolhidos (usa um colaborador real, se houver). */
+function api_cartaoTeste(token, num, sexo) {
+  auth_(token, true);
+  const cfg = getConfig_();
+  sexo = sexo === 'F' || sexo === 'M' ? sexo : 'N';
+  const todos = lerFuncionarios_().filter(f => f.ativo);
+  let f = todos.find(x => x.sexo === sexo && x.fotoId) || todos.find(x => x.fotoId) || todos[0];
+  f = Object.assign({}, f || { id: 'TESTE', nome: sexo === 'F' ? 'Maria da Silva' : 'João da Silva', apelido: '', cargo: 'Cargo do colaborador', setor: '', fotoId: '' },
+    { sexo: sexo, modelo: NOMES_MODELOS[num] ? num : '' });
+  const arq = gerarCartao_(f, cfg, true, '_teste');
+  return { dataUrl: paraDataUrl_(arq.getBlob()), nome: arq.getName(), usou: f.nome };
 }

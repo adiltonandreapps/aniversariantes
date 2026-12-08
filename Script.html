@@ -643,19 +643,229 @@ async function montarPaleta(raiz, logoUrl, attr, aplicarAuto) {
   atualizar();
 }
 
-/** Mini cartão para visualizar as cores antes de salvar. */
+/** Prévia (9:16) com as cores da empresa, usada na seção Empresa e no primeiro acesso. */
 function previaCartao(el, P, D, logo) {
   if (!el) return;
-  const escuro = lum(P) < 0.6;
-  const txt = escuro ? '#FFFFFF' : '#1B2333';
-  el.innerHTML = '<div class="mini-cartao" style="background:' + P + '">' +
-    '<span class="mc-bola" style="background:' + misturar(P, escuro ? '#FFFFFF' : '#000000', 0.18) + '"></span>' +
-    '<div class="mc-tit" style="color:' + D + '">Feliz Aniversário!</div>' +
-    '<div class="mc-foto"><i class="fa-solid fa-user"></i></div>' +
-    '<div class="mc-nome" style="color:' + txt + '">Maria da Silva</div>' +
-    '<div class="mc-cargo" style="color:' + D + '">ASSESSORA</div>' +
-    '<div class="mc-rod" style="background:' + misturar(P, '#000000', 0.35) + '">' + (logo ? '<img src="' + logo + '">' : '') + '<span>' + esc(ESTADO.empresa.nome || 'Sua empresa') + '</span></div></div>' +
-    (escuro ? '' : '<p class="erro-campo"><i class="fa-solid fa-triangle-exclamation"></i> Cor principal muito clara: o texto fica escuro no cartão. Prefira uma cor mais forte.</p>');
+  el.innerHTML = '<div class="mini" style="width:150px"></div>' +
+    (lum(P) < 0.6 ? '' : '<p class="erro-campo"><i class="fa-solid fa-triangle-exclamation"></i> Cor principal muito clara: o texto fica escuro no cartão. Prefira uma cor mais forte.</p>');
+  const num = (typeof AJ !== 'undefined' && AJ && document.querySelector('#ajustes [data-k=CARTAO_MODELO]')) ? valorAj('CARTAO_MODELO') : '1';
+  miniCartao(el.querySelector('.mini'), {
+    num: num, sexo: 'N', cores: { fundo: P, destaque: D, acento: misturar(D, '#FFFFFF', 0.35) }, intensidade: 28,
+    titulo: 'Feliz Aniversário!', saudacao: 'Parabéns, Carlos!', frase: 'Que seu novo ciclo seja repleto de saúde, paz e muitas conquistas!',
+    empresa: ESTADO.empresa.nome || 'Sua empresa', cidade: ESTADO.empresa.cidade, logo: logo
+  });
+}
+
+
+/* ================== Modelos de cartão 9:16 (prévia no navegador) ==================
+ * Reproduz os mesmos modelos que o servidor monta no Google Slides.
+ */
+const NOMES_MODELOS = { '1': 'Polaroid', '2': 'Moderno', '3': 'Festa' };
+const CORES_PADRAO = {
+  F: { fundo: '#6B2D5C', destaque: '#F6C1CF', acento: '#E8B04B' },
+  M: { fundo: '#0F2744', destaque: '#E3B23C', acento: '#3FA7A0' }
+};
+
+function retratoSVG(sexo) {
+  const m = sexo === 'M';
+  const svg = m
+    ? "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><rect width='400' height='400' fill='#7F9CC0'/><path d='M60 400 Q70 300 200 290 Q330 300 340 400Z' fill='#2B3A55'/><path d='M165 300 L200 345 L235 300Z' fill='#fff'/><rect x='170' y='235' width='60' height='60' rx='18' fill='#C98F6B'/><ellipse cx='200' cy='185' rx='72' ry='86' fill='#D9A07C'/><path d='M128 170 Q125 95 200 92 Q278 95 272 170 Q262 130 200 128 Q140 130 128 170Z' fill='#2A1D16'/><path d='M140 210 Q150 268 200 272 Q250 268 260 210 Q250 250 200 252 Q150 250 140 210Z' fill='#3A2A20'/><ellipse cx='173' cy='185' rx='7' ry='8' fill='#2A1D16'/><ellipse cx='227' cy='185' rx='7' ry='8' fill='#2A1D16'/><path d='M180 230 Q200 242 220 230' stroke='#8A4B3A' stroke-width='5' fill='none'/></svg>"
+    : "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'><rect width='400' height='400' fill='#DDA3BC'/><path d='M112 175 Q100 330 140 380 L260 380 Q300 330 288 175Z' fill='#4A2A1E'/><path d='M60 400 Q70 305 200 295 Q330 305 340 400Z' fill='#7A3B6B'/><rect x='172' y='240' width='56' height='58' rx='18' fill='#D9A07C'/><ellipse cx='200' cy='185' rx='68' ry='82' fill='#E8B48F'/><path d='M128 190 Q118 92 205 90 Q290 95 274 195 Q268 130 215 118 Q170 150 128 190Z' fill='#5A3324'/><ellipse cx='175' cy='188' rx='7' ry='8' fill='#2A1D16'/><ellipse cx='225' cy='188' rx='7' ry='8' fill='#2A1D16'/><path d='M182 228 Q200 242 218 228' stroke='#B5485F' stroke-width='6' fill='none'/></svg>";
+  return 'data:image/svg+xml;base64,' + btoa(svg);
+}
+
+/** Paleta igual à do servidor. c = { fundo, destaque, acento } */
+function paletaPrevia(c) {
+  const escuroFundo = lum(c.fundo) < 0.6;
+  return {
+    fundo: c.fundo, destaque: c.destaque, acento: c.acento,
+    escuro: misturar(c.fundo, '#000000', 0.35),
+    texto: escuroFundo ? '#FFFFFF' : '#1B2333'
+  };
+}
+
+/** HTML do cartão 540×960. o = { num, sexo, cores, intensidade, titulo, saudacao, frase, empresa, cidade, logo, foto } */
+function cartaoHTML(o) {
+  const p = paletaPrevia(o.cores);
+  const foto = o.foto || retratoSVG(o.sexo === 'F' ? 'F' : 'M');
+  const A = (x, y, w, h, extra) => 'position:absolute;left:' + x + 'px;top:' + y + 'px;width:' + w + 'px;height:' + h + 'px;' + (extra || '');
+  const T = (txt, x, y, w, h, est) => '<div style="' + A(x, y, w, h, 'display:flex;align-items:' + (est.topo ? 'flex-start' : 'center') + ';justify-content:' + (est.esq ? 'flex-start' : 'center') + ';text-align:' + (est.esq ? 'left' : 'center') + ';' +
+    'font-family:' + (est.f || 'Montserrat') + ';font-size:' + est.t + 'px;font-weight:' + (est.b ? 700 : 400) + ';font-style:' + (est.i ? 'italic' : 'normal') + ';color:' + est.c + ';line-height:' + (est.lh || 1.25) + ';' + (est.rot ? 'transform:rotate(' + est.rot + 'deg);' : '')) + '">' + esc(txt) + '</div>';
+  const R = (x, y, w, h, cor, alfa, rot, raio) => '<div style="' + A(x, y, w, h, 'background:' + cor + ';opacity:' + (alfa == null ? 1 : alfa) + ';' + (rot ? 'transform:rotate(' + rot + 'deg);' : '') + (raio ? 'border-radius:' + raio + ';' : '')) + '"></div>';
+  const IMG = (x, y, w, h, rot) => '<img src="' + foto + '" style="' + A(x, y, w, h, 'object-fit:cover;' + (rot ? 'transform:rotate(' + rot + 'deg);' : '')) + '">';
+  const confete = (n, seed, zona) => {
+    const cores = [p.destaque, p.acento, '#FFFFFF', '#FF7A8A']; let s = seed, h = '';
+    const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    for (let i = 0; i < n; i++) {
+      const x = rnd() * 540, y = rnd() * 840, t = 5 + rnd() * 9, r = rnd() * 90;
+      if (zona && x > zona[0] && x < zona[2] && y > zona[1] && y < zona[3]) continue;
+      h += i % 3 === 0 ? R(x, y, t, t * 0.45, cores[i % 4], 0.9, r) : R(x, y, t, t, cores[i % 4], 0.9, 0, '50%');
+    }
+    return h;
+  };
+  const fundo = IMG(0, 0, 540, 960) + R(0, 0, 540, 960, p.fundo, 1 - o.intensidade / 100);
+  const rodape = R(0, 864, 540, 96, p.escuro, 0.92) +
+    (o.logo ? R(24, 885, 54, 54, '#FFFFFF', 1, 0, '10px') + '<img src="' + o.logo + '" style="' + A(28, 889, 46, 46, 'object-fit:contain') + '">' : '') +
+    T(o.empresa || 'Nome da empresa', 92, 880, 428, 32, { t: 14, b: 1, c: '#FFFFFF' }) +
+    T((o.cidade ? o.cidade + ', ' : '') + '8 de dezembro de 2026', 92, 910, 428, 24, { t: 10.5, c: misturar(p.escuro, '#FFFFFF', 0.78) });
+  const nome = o.sexo === 'F' ? 'Ana Paula Ferreira' : 'Carlos Eduardo Souza';
+  const cargo = o.sexo === 'F' ? 'Assessora Parlamentar' : 'Assessor Parlamentar';
+  let h = '';
+  if (o.num === '2') {
+    h = fundo + IMG(0, 0, 540, 520) + R(-20, 440, 580, 150, p.fundo, 1, -7) + R(-20, 420, 580, 14, p.destaque, 1, -7) +
+      T(o.titulo.toUpperCase(), 40, 522, 470, 150, { f: 'Oswald', t: 58, b: 1, c: p.destaque, esq: 1, topo: 1, lh: 1.05 }) +
+      T(nome, 40, 670, 470, 42, { t: 26, b: 1, c: p.texto, esq: 1 }) + T(cargo, 40, 710, 470, 24, { t: 13, b: 1, c: p.acento, esq: 1 }) +
+      T(o.saudacao + ' ' + o.frase, 40, 742, 460, 104, { t: 15, c: p.texto, esq: 1, topo: 1, lh: 1.45 }) + rodape;
+  } else if (o.num === '3') {
+    let bal = '';
+    [[28, 120, p.destaque, 70], [78, 70, p.acento, 56], [440, 96, p.destaque, 66], [392, 150, '#FF7A8A', 52]].forEach(b => {
+      bal += R(b[0], b[1], b[3], b[3] * 1.2, b[2], 0.95, 0, '50%') + R(b[0] + b[3] / 2, b[1] + b[3] * 1.2, 1.5, 90, '#FFFFFF', 0.6);
+    });
+    h = fundo + confete(50, 11, [110, 230, 430, 700]) + bal +
+      T('HOJE É DIA DE', 20, 54, 500, 30, { t: 18, b: 1, c: p.texto }) + T('Festa!', 20, 82, 500, 72, { f: "'Playfair Display'", t: 52, b: 1, c: p.destaque }) +
+      R(110, 220, 320, 320, '#FFFFFF', 1, 0, '36px') + IMG(122, 232, 296, 296) +
+      T(o.titulo, 20, 552, 500, 76, { f: "'Great Vibes'", t: 50, c: p.texto }) + T(nome, 20, 628, 500, 44, { t: 27, b: 1, c: p.destaque }) +
+      T(cargo, 20, 670, 500, 24, { t: 13, b: 1, c: p.texto }) + T(o.frase, 70, 702, 400, 100, { t: 16, i: 1, c: p.texto, lh: 1.45 }) + rodape;
+  } else {
+    h = fundo + confete(40, 3, [90, 150, 450, 700]) +
+      T(o.titulo, 20, 48, 500, 92, { f: "'Great Vibes'", t: 60, c: p.destaque }) +
+      R(120, 160, 300, 360, '#FFFFFF', 1, -4) + IMG(133.9, 176.1, 268, 268, -4) +
+      T(o.saudacao, 129.5, 455.7, 300, 40, { f: "'Dancing Script'", t: 22, b: 1, c: '#333333', rot: -4 }) +
+      T(nome, 20, 556, 500, 50, { t: 28, b: 1, c: p.texto }) + T(cargo, 20, 604, 500, 26, { t: 13, b: 1, c: p.destaque }) +
+      R(245, 642, 50, 3, p.destaque) + T(o.frase, 60, 656, 420, 100, { t: 17, i: 1, c: p.texto, lh: 1.45 }) + rodape;
+  }
+  return '<div class="c916" style="background:' + p.fundo + '">' + h + '</div>';
+}
+
+/** Coloca um cartão reduzido dentro de "el" (largura do elemento). */
+function miniCartao(el, o) {
+  if (!el) return;
+  const larg = el.clientWidth || 160;
+  el.style.height = Math.round(larg * 960 / 540) + 'px';
+  el.innerHTML = '<div class="c916-escala" style="transform:scale(' + (larg / 540) + ')">' + cartaoHTML(o) + '</div>';
+}
+
+
+/* ================== Ajustes → Cartão (personalização) ================== */
+function valorAj(k) { const el = document.querySelector('#ajustes [data-k="' + k + '"]'); return el ? el.value : ((AJ.config[k] || {}).valor || ''); }
+
+function painelCartao() {
+  const cor = (k, rot) => '<label><input type="color" data-k="' + k + '" value="' + esc((AJ.config[k] || {}).valor || '#000000') + '"> ' + rot + '</label>';
+  const modelo = (AJ.config.CARTAO_MODELO || {}).valor || '1';
+  const fundo = (AJ.config.CARTAO_FOTO_FUNDO || {}).valor || '28';
+  return '<div class="painel" id="pCartao"><h3><i class="fa-regular fa-image"></i> Cartão de aniversário (9:16)</h3>' +
+    '<p class="dica">Escolha o <b>modelo padrão</b> e personalize cores e textos. As prévias mudam na hora. ' +
+    'Quem é do <b>sexo feminino</b> recebe o cartão com as cores femininas, o <b>masculino</b> com as masculinas, e quem está sem essa informação recebe com as <b>cores da empresa</b>. ' +
+    'No cadastro de cada colaborador dá para escolher um modelo diferente só para ele.</p>' +
+    '<input type="hidden" data-k="CARTAO_MODELO" value="' + esc(modelo) + '">' +
+    '<label>1. Modelo padrão</label><div class="modelos">' + ['1', '2', '3'].map(n =>
+      '<button type="button" class="modelo-op' + (n === modelo ? ' sel' : '') + '" data-modelo="' + n + '"><div class="mini" data-mini="' + n + '"></div><span>' + n + ' – ' + NOMES_MODELOS[n] + '</span></button>').join('') + '</div>' +
+
+    '<label>2. Prévia do modelo escolhido</label><div class="previas">' +
+    '<div><div class="mini" id="prevF"></div><small>Feminino</small></div>' +
+    '<div><div class="mini" id="prevM"></div><small>Masculino</small></div>' +
+    '<div><div class="mini" id="prevN"></div><small>Sem sexo informado<br>(cores da empresa)</small></div></div>' +
+    '<p class="campo-dica">Nas prévias, o desenho de rosto ocupa o lugar da foto real do colaborador.</p>' +
+
+    '<label>3. Foto no fundo do cartão: <b id="valFundo">' + esc(fundo) + '%</b></label>' +
+    '<input type="range" min="0" max="30" step="1" data-k="CARTAO_FOTO_FUNDO" value="' + esc(fundo) + '">' +
+    '<div class="campo-dica">0% = sem foto no fundo. Máximo 30%, para não atrapalhar a leitura.</div>' +
+
+    '<label>4. Cores</label>' +
+    '<div class="grade2"><div class="caixa-cor"><b>Feminino</b><div class="cores">' + cor('COR_F_FUNDO', 'Fundo') + cor('COR_F_DESTAQUE', 'Destaque') + cor('COR_F_ACENTO', 'Detalhes') + '</div>' +
+    '<button type="button" class="btn btn-sec btn-peq" data-padrao="F"><i class="fa-solid fa-rotate-left"></i> Cores originais</button></div>' +
+    '<div class="caixa-cor"><b>Masculino</b><div class="cores">' + cor('COR_M_FUNDO', 'Fundo') + cor('COR_M_DESTAQUE', 'Destaque') + cor('COR_M_ACENTO', 'Detalhes') + '</div>' +
+    '<button type="button" class="btn btn-sec btn-peq" data-padrao="M"><i class="fa-solid fa-rotate-left"></i> Cores originais</button></div></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+    '<button type="button" class="btn btn-sec btn-peq" id="btnBrasaoCartao"><i class="fa-solid fa-shield-halved"></i> Usar cores do brasão nos dois</button></div>' +
+    '<div class="campo-dica">As cores de "sem sexo informado" são as da seção Empresa (acima).</div>' +
+
+    '<label>5. Textos do cartão</label>' +
+    campo('CARTAO_TITULO', 'Título') +
+    '<div class="grade2"><div>' + campo('SAUDACAO_F', 'Saudação – feminino') + '</div><div>' + campo('SAUDACAO_M', 'Saudação – masculino') + '</div></div>' +
+    campo('SAUDACAO_N', 'Saudação – sexo não informado') +
+    campo('FRASE_CARTAO', 'Frase') +
+    '<div class="campo-dica">Use {primeiro_nome} para o nome da pessoa. A saudação aparece nos modelos Polaroid e Moderno.</div>' +
+
+    '<label>6. Conferir</label>' +
+    '<p class="dica">Salve e gere um cartão de verdade (feito no Google Slides, como o que será enviado). Se houver colaborador com foto, a foto dele é usada.</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+    '<button type="button" class="btn btn-prim btn-peq" data-teste="F"><i class="fa-solid fa-eye"></i> Cartão de teste feminino</button>' +
+    '<button type="button" class="btn btn-prim btn-peq" data-teste="M"><i class="fa-solid fa-eye"></i> Cartão de teste masculino</button>' +
+    '<button type="button" class="btn btn-sec btn-peq" id="btnRecriar"><i class="fa-solid fa-arrows-rotate"></i> Recriar modelos</button>' +
+    (AJ.modelosUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.modelosUrl) + '" target="_blank"><i class="fa-brands fa-google-drive"></i> Pasta dos modelos</a>' : '') + '</div>' +
+    '<div class="campo-dica">Os modelos são recriados sozinhos quando você muda cores ou a foto do fundo. Depois de salvar, use "Refazer cartão" na tela Hoje para atualizar os cartões do dia.</div></div>';
+}
+
+function opcoesPrevia(num, sexo) {
+  const cores = sexo === 'N'
+    ? { fundo: valorAj('COR_PRIMARIA') || '#0E2A5A', destaque: valorAj('COR_DESTAQUE') || '#F4C542', acento: misturar(valorAj('COR_DESTAQUE') || '#F4C542', '#FFFFFF', 0.35) }
+    : { fundo: valorAj('COR_' + sexo + '_FUNDO'), destaque: valorAj('COR_' + sexo + '_DESTAQUE'), acento: valorAj('COR_' + sexo + '_ACENTO') };
+  const nomeP = sexo === 'F' ? 'Ana' : 'Carlos';
+  return {
+    num: num, sexo: sexo, cores: cores, intensidade: +valorAj('CARTAO_FOTO_FUNDO') || 0,
+    titulo: valorAj('CARTAO_TITULO') || 'Feliz Aniversário!',
+    saudacao: (valorAj('SAUDACAO_' + sexo) || 'Parabéns, {primeiro_nome}!').split('{primeiro_nome}').join(nomeP).split('{apelido}').join(nomeP),
+    frase: valorAj('FRASE_CARTAO'), empresa: valorAj('INSTITUICAO'), cidade: valorAj('EMPRESA_CIDADE'), logo: AJ.logo
+  };
+}
+
+function atualizarPrevias() {
+  const num = valorAj('CARTAO_MODELO') || '1';
+  ['1', '2', '3'].forEach(n => miniCartao(document.querySelector('[data-mini="' + n + '"]'), opcoesPrevia(n, 'F')));
+  ['F', 'M', 'N'].forEach(sx => miniCartao($('#prev' + sx), opcoesPrevia(num, sx)));
+  const v = $('#valFundo'); if (v) v.textContent = valorAj('CARTAO_FOTO_FUNDO') + '%';
+}
+
+function ligarPainelCartao() {
+  const painel = $('#pCartao');
+  painel.querySelectorAll('[data-modelo]').forEach(b => b.onclick = () => {
+    painel.querySelector('[data-k=CARTAO_MODELO]').value = b.dataset.modelo;
+    painel.querySelectorAll('[data-modelo]').forEach(x => x.classList.toggle('sel', x === b));
+    atualizarPrevias();
+    toast('Modelo ' + b.dataset.modelo + ' – ' + NOMES_MODELOS[b.dataset.modelo] + ' selecionado. Clique em Salvar ajustes.', '');
+  });
+  $('#ajustes').addEventListener('input', e => { if (e.target.matches('[data-k]')) atualizarPrevias(); });
+  painel.querySelectorAll('[data-padrao]').forEach(b => b.onclick = () => {
+    const sx = b.dataset.padrao, c = CORES_PADRAO[sx];
+    painel.querySelector('[data-k=COR_' + sx + '_FUNDO]').value = c.fundo.toLowerCase();
+    painel.querySelector('[data-k=COR_' + sx + '_DESTAQUE]').value = c.destaque.toLowerCase();
+    painel.querySelector('[data-k=COR_' + sx + '_ACENTO]').value = c.acento.toLowerCase();
+    atualizarPrevias(); toast('Cores originais restauradas. Clique em Salvar ajustes.', '');
+  });
+  $('#btnBrasaoCartao').onclick = async () => {
+    if (!AJ.logo) return toast('Envie o brasão/logo na seção Empresa primeiro.', 'aviso');
+    const cores = await extrairCores(AJ.logo), sug = sugerirCores(cores);
+    if (!sug) return toast('Não encontrei cores no brasão.', 'aviso');
+    const outra = cores.find(c => c.toUpperCase() !== sug.principal && c.toUpperCase() !== sug.destaque) || misturar(sug.destaque, '#FFFFFF', 0.35);
+    ['F', 'M'].forEach(sx => {
+      painel.querySelector('[data-k=COR_' + sx + '_FUNDO]').value = sug.principal.toLowerCase();
+      painel.querySelector('[data-k=COR_' + sx + '_DESTAQUE]').value = sug.destaque.toLowerCase();
+      painel.querySelector('[data-k=COR_' + sx + '_ACENTO]').value = outra.toLowerCase();
+    });
+    atualizarPrevias(); toast('Cores do brasão aplicadas aos cartões. Confira as prévias e salve.', 'ok');
+  };
+  painel.querySelectorAll('[data-teste]').forEach(b => b.onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      await salvarAjustes(true);
+      toast('Gerando o cartão no Google Slides… pode levar até 30 segundos.', '');
+      const r = await run('api_cartaoTeste', valorAj('CARTAO_MODELO'), b.dataset.teste);
+      abrirModal('Cartão de teste – ' + (b.dataset.teste === 'F' ? 'feminino' : 'masculino'),
+        '<p class="sub">Modelo ' + esc(valorAj('CARTAO_MODELO')) + ' – ' + NOMES_MODELOS[valorAj('CARTAO_MODELO')] + ' · usando ' + esc(r.usou) + '</p>' +
+        '<img src="' + r.dataUrl + '" style="width:100%;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2)">' +
+        '<a class="btn btn-sec" style="width:100%;margin-top:10px" download="' + esc(r.nome) + '" href="' + r.dataUrl + '"><i class="fa-solid fa-download"></i> Baixar</a>');
+      toast('Ajustes salvos e cartão de teste gerado!', 'ok');
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  }));
+  $('#btnRecriar').onclick = async e => {
+    if (!await confirmar('Recriar os modelos?', 'Os modelos do cartão serão criados de novo no Google Slides. Use se apagou algum modelo ou mexeu neles e quer voltar ao padrão.', 'Recriar')) return;
+    ocupado(e.currentTarget, async () => {
+      try { await salvarAjustes(true); await run('api_recriarModelo'); toast('Pronto! Os modelos serão recriados no próximo cartão gerado.', 'ok'); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+  requestAnimationFrame(atualizarPrevias);
+  window.addEventListener('resize', () => { if ($('#pCartao')) atualizarPrevias(); });
 }
 
 /* ================== EQUIPE ================== */
@@ -671,7 +881,7 @@ async function carregarEquipe() {
     '<li><b>Novo colaborador</b>: cadastra uma pessoa com foto. Só nome e data de nascimento são obrigatórios.</li>' +
     '<li>Toque em uma pessoa para <b>alterar</b> os dados ou a foto.</li>' +
     '<li>Use o <b>interruptor</b> à direita para <b>ativar/desativar</b> (quem está desativado não recebe mensagens, mas continua salvo).</li>' +
-    '<li><b>Completar cadastros</b> mostra, uma a uma, as pessoas que ainda estão sem foto, WhatsApp ou cargo.</li></ul>');
+    '<li><b>Completar cadastros</b> mostra, uma a uma, as pessoas que ainda estão sem foto, WhatsApp, cargo ou sexo (o sexo define as cores do cartão).</li></ul>');
   $('#listaEquipe').innerHTML = '<div class="carregando"><div class="spin"></div>Carregando colaboradores…</div>';
   try { EQUIPE = await run('api_listarFuncionarios'); renderEquipe(); }
   catch (e) { $('#listaEquipe').innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>'; }
@@ -704,7 +914,7 @@ function renderEquipe() {
     $('#listaEquipe').innerHTML = '<div class="vazio"><i class="fa-solid fa-users"></i><b>Nenhum colaborador cadastrado ainda.</b><br>Clique em <b>Novo colaborador</b> para começar.</div>';
     return;
   }
-  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data' };
+  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data', sexo: '⚥ sem sexo' };
   $('#listaEquipe').innerHTML = l.length ? l.map(f =>
     '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '" title="Clique para alterar">' + avatar(f) +
     '<div class="info"><b>' + esc(f.nome) + '</b><small>🎂 ' + esc(f.diaMes || 'sem data') + (f.cargo || f.setor ? ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) : '') + '</small>' +
@@ -750,6 +960,12 @@ function formColaborador(f) {
     campo('fNome', 'Nome completo', f.nome, { obrig: true, ph: 'Ex.: Maria Aparecida da Silva' }) +
     '<div class="grade2">' + campo('fApelido', 'Como é chamado(a)', f.apelido, { ph: 'Ex.: Cida', dica: 'Usado no "Parabéns, ___!". Se vazio, usa o primeiro nome.' }) +
     campo('fNasc', 'Data de nascimento', f.nascimento, { obrig: true, tipo: 'date', dica: 'Dia, mês e ano.' }) + '</div>' +
+    '<div class="grade2"><div><label for="fSexo">Sexo</label><select id="fSexo">' +
+    [['', 'Não informado'], ['F', 'Feminino'], ['M', 'Masculino']].map(o => '<option value="' + o[0] + '"' + ((f.sexo || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select><div class="campo-dica">Define as cores do cartão e o "querida/querido".</div></div>' +
+    '<div><label for="fModelo">Modelo do cartão</label><select id="fModelo">' +
+    [['', 'Padrão da empresa'], ['1', '1 – Polaroid'], ['2', '2 – Moderno'], ['3', '3 – Festa']].map(o => '<option value="' + o[0] + '"' + ((f.modelo || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select><div class="campo-dica">Só mude se esta pessoa precisar de um modelo diferente.</div></div></div>' +
     '<div class="grade2">' + campo('fCargo', 'Cargo', f.cargo, { ph: 'Ex.: Assessor Parlamentar', dica: 'Aparece no cartão.' }) +
     campo('fSetor', 'Setor', f.setor, { ph: 'Ex.: Recursos Humanos' }) + '</div>' +
     '<h4 class="sec">Contatos para enviar a mensagem</h4>' +
@@ -766,7 +982,8 @@ function lerFormColaborador(f) {
   return {
     id: f.id || '', nome: $('#fNome').value.trim(), apelido: $('#fApelido').value, nascimento: $('#fNasc').value,
     cargo: $('#fCargo').value, setor: $('#fSetor').value, whatsapp: $('#fWhats').value,
-    instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked
+    instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked,
+    sexo: $('#fSexo').value, modelo: $('#fModelo').value
   };
 }
 
@@ -949,12 +1166,7 @@ function renderAjustes() {
     '</div>' +
 
     // Cartão
-    '<div class="painel"><h3><i class="fa-regular fa-image"></i> Cartão</h3>' +
-    campo('FRASE_CARTAO', 'Frase do cartão') +
-    '<p class="dica">Para ajustes finos (fundo, fonte, posição), edite o modelo no Google Slides. Mantenha os textos {{NOME}}, {{CARGO}}, {{FRASE}}, {{INSTITUICAO}}, {{DATA}} e as caixas "FOTO" e "LOGO". Outros textos disponíveis: {{CIDADE}}, {{SITE}}, {{TELEFONE}}, {{INSTAGRAM}}, {{SETOR}}.</p>' +
-    '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (AJ.modeloUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.modeloUrl) + '" target="_blank"><i class="fa-solid fa-pen-to-square"></i> Editar modelo no Slides</a>' : '') +
-    '<button class="btn btn-sec btn-peq" id="btnRecriar"><i class="fa-solid fa-palette"></i> Aplicar cores no cartão (recria o modelo)</button>' +
-    (AJ.pastaUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.pastaUrl) + '" target="_blank"><i class="fa-brands fa-google-drive"></i> Pasta no Drive</a>' : '') + '</div></div>' +
+    painelCartao() +
 
     // Usuários
     '<div class="painel"><h3><i class="fa-solid fa-user-shield"></i> Usuários</h3>' +
@@ -965,7 +1177,7 @@ function renderAjustes() {
     // Mensagens
     '<div class="painel"><h3><i class="fa-regular fa-message"></i> Mensagens</h3>' +
     '<p class="dica">Cadastre quantos modelos quiser: o sistema escolhe um para cada pessoa, variando de um ano para o outro. Variáveis (toque para copiar):</p>' +
-    '<div class="vars">' + ['{primeiro_nome}', '{nome}', '{cargo}', '{setor}', '{empresa}', '{cidade}', '{data}'].map(x => '<code>' + x + '</code>').join('') + '</div>' +
+    '<div class="vars">' + ['{primeiro_nome}', '{nome}', '{querido}', '{cargo}', '{setor}', '{empresa}', '{cidade}', '{data}'].map(x => '<code>' + x + '</code>').join('') + '</div>' +
     '<label style="margin-top:12px">Mensagens pessoais (para o aniversariante)</label><div id="msgPESSOAL">' + msgs('PESSOAL') + '</div>' +
     '<button class="btn btn-sec btn-peq" data-add="PESSOAL"><i class="fa-solid fa-plus"></i> Adicionar</button>' +
     '<label style="margin-top:14px">Mensagens para o grupo</label><div id="msgGRUPO">' + msgs('GRUPO') + '</div>' +
@@ -1044,13 +1256,7 @@ function renderAjustes() {
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
 
-  $('#btnRecriar').onclick = async e => {
-    if (!await confirmar('Aplicar cores no cartão?', 'O modelo do cartão será recriado com as cores atuais. Ajustes feitos à mão no Slides serão perdidos (o modelo antigo fica guardado no Drive).', 'Aplicar cores')) return;
-    ocupado(e.currentTarget, async () => {
-      try { await salvarAjustes(true); await run('api_recriarModelo'); toast('Modelo atualizado ✅ Use "Refazer cartão" na tela Hoje.', 'ok'); carregarAjustes(); }
-      catch (er) { toast(msgErro(er), 'erro'); }
-    });
-  };
+  ligarPainelCartao();
 
   $('#btnGrupos').onclick = e => ocupado(e.currentTarget, async () => {
     try {

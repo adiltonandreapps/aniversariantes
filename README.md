@@ -47,10 +47,14 @@ Tudo fica **na mesma pasta da planilha** no Google Drive: fotos dos colaboradore
 - Proteções: as senhas são guardadas com hash e salt (nunca em texto), a sessão expira após 6 horas sem uso e o login é bloqueado por 15 minutos depois de 5 tentativas erradas.
 
 ## 3. Empresa, logo e cartão
-- **Ajustes → Empresa**: envie o logo/brasão (de preferência PNG com fundo transparente), preencha os dados e escolha as cores. O app passa a usar as cores e o logo da empresa.
-- O logo entra **automaticamente** no rodapé do cartão.
-- Mudou as cores? Clique em **Aplicar cores no cartão**, que recria o modelo.
-- Para ajustes finos, use **Editar modelo no Slides**. Mantenha `{{NOME}}`, `{{CARGO}}`, `{{FRASE}}`, `{{INSTITUICAO}}`, `{{DATA}}` e as caixas com texto alternativo **FOTO** e **LOGO**. Outros textos disponíveis: `{{CIDADE}}`, `{{SITE}}`, `{{TELEFONE}}`, `{{INSTAGRAM}}`, `{{SETOR}}`, `{{PRIMEIRO_NOME}}`.
+- **Ajustes → Empresa**: envie o logo/brasão (de preferência PNG com fundo transparente), preencha os dados e escolha as cores. O app sugere as cores a partir do brasão.
+- **Ajustes → Cartão de aniversário (formato 9:16, para stories e status)**:
+  - **3 modelos**: 1 Polaroid, 2 Moderno e 3 Festa. Escolha o padrão; cada colaborador pode ter um modelo próprio no cadastro.
+  - **Feminino e masculino**: cada um com 3 cores (fundo, destaque, detalhes) e a sua saudação ("Parabéns, querida/querido …"). Quem está sem sexo informado recebe o cartão com as cores da empresa.
+  - **Foto no fundo**: a própria foto da pessoa, ampliada e apagada (de 0% a 30%).
+  - **Usar cores do brasão nos dois**, **Cores originais**, título, saudações e frase editáveis.
+  - **Prévias ao vivo** e **Cartão de teste** (gera um cartão real no Google Slides para conferir).
+- Os modelos ficam na pasta **Modelos do cartão** e são recriados sozinhos quando as cores ou a foto de fundo mudam. Depois de salvar, use **Refazer cartão** na tela Hoje para atualizar os cartões do dia.
 
 ## 4. Colaboradores e fotos
 - **Equipe → Novo**: cadastro com foto. No celular, dá para tirar a foto na hora.
