@@ -221,6 +221,11 @@
   .usuario-cab .info { flex: 1; min-width: 0; } .usuario-cab .info small { display: block; color: var(--cinza); font-size: .74rem; margin-top: 2px; }
   .usuario-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--borda); }
 
+  /* Abas da tela Ajustes */
+  .abas-aj { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 10px; margin-bottom: 6px; position: sticky; top: 0; background: var(--fundo); z-index: 5; }
+  .abas-aj button { display: flex; align-items: center; gap: 6px; border: 1px solid var(--borda); background: #fff; border-radius: 22px; padding: 9px 14px; font: 600 .8rem 'Montserrat', sans-serif; color: var(--cinza); white-space: nowrap; cursor: pointer; }
+  .abas-aj button.on { background: var(--azul2); border-color: var(--azul2); color: #fff; box-shadow: 0 3px 10px rgba(14,42,90,.2); }
+
   h4.sec { margin: 18px 0 4px; font-size: .9rem; color: var(--azul); border-bottom: 1px solid var(--borda); padding-bottom: 6px; }
   .avatar { overflow: hidden; }
   .perfil { font-size: .65rem; font-weight: 700; padding: 2px 7px; border-radius: 10px; background: #EAF0FB; color: var(--azul2); margin-left: 6px; }

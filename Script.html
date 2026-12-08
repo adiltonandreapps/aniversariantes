@@ -371,6 +371,7 @@ async function recarregarDados() {
 function minhaConta() {
   abrirModal('Minha conta',
     '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub">Usuário: ' + esc(EU.usuario) + '</span></p>' +
+    (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar usuários</button>' : '') +
     '<h4 class="sec">Trocar senha</h4>' +
     '<label>Senha atual</label><input type="password" id="mAtual" autocomplete="current-password">' +
     '<div class="grade2"><div><label>Nova senha</label><input type="password" id="mNova" autocomplete="new-password"></div>' +
@@ -378,6 +379,7 @@ function minhaConta() {
     '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn btn-perigo" id="mSair"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>' +
     '<button class="btn btn-prim" id="mSalvar" style="flex:1"><i class="fa-solid fa-key"></i> Salvar nova senha</button></div>');
   $('#mSair').onclick = sair;
+  if ($('#mUsuarios')) $('#mUsuarios').onclick = () => irParaAjustes('usuarios');
   $('#mSalvar').onclick = e => ocupado(e.currentTarget, async () => {
     if ($('#mNova').value !== $('#mNova2').value) return toast('As senhas não conferem.', 'erro');
     try { await run('api_trocarSenha', $('#mAtual').value, $('#mNova').value); toast('Senha alterada ✅', 'ok'); fecharModal(); }
@@ -792,7 +794,7 @@ function painelCartao() {
   const cor = (k, rot) => '<label><input type="color" data-k="' + k + '" value="' + esc((AJ.config[k] || {}).valor || '#000000') + '"> ' + rot + '</label>';
   const modelo = (AJ.config.CARTAO_MODELO || {}).valor || '1';
   const fundo = (AJ.config.CARTAO_FOTO_FUNDO || {}).valor || '28';
-  return '<div class="painel" id="pCartao"><h3><i class="fa-regular fa-image"></i> Cartão de aniversário (9:16)</h3>' +
+  return '<div class="painel" id="pCartao" data-aba="cartao"><h3><i class="fa-regular fa-image"></i> Cartão de aniversário (9:16)</h3>' +
     '<p class="dica">Escolha o <b>modelo padrão</b> e personalize cores e textos. As prévias mudam na hora. ' +
     'Quem é do <b>sexo feminino</b> recebe o cartão com as cores femininas, o <b>masculino</b> com as masculinas, e quem está sem essa informação recebe com as <b>cores da empresa</b>. ' +
     'No cadastro de cada colaborador dá para escolher um modelo diferente só para ele.</p>' +
@@ -1174,11 +1176,40 @@ async function carregarHistorico() {
 }
 
 /* ================== AJUSTES (administrador) ================== */
+/* Abas da tela Ajustes */
+const ABAS_AJ = [
+  ['empresa', 'Empresa', 'fa-solid fa-building'],
+  ['cartao', 'Cartão', 'fa-regular fa-image'],
+  ['usuarios', 'Usuários', 'fa-solid fa-user-shield'],
+  ['mensagens', 'Mensagens', 'fa-regular fa-message'],
+  ['automatico', 'Envio automático', 'fa-solid fa-robot'],
+  ['whatsapp', 'WhatsApp', 'fa-brands fa-whatsapp']
+];
+let ABA_AJ_ATUAL = 'empresa';
+function abrirAbaAjustes(aba) {
+  ABA_AJ_ATUAL = aba;
+  document.querySelectorAll('#ajustes [data-aba]').forEach(p => p.hidden = p.dataset.aba !== aba);
+  document.querySelectorAll('.abas-aj [data-ir]').forEach(b => { b.classList.toggle('on', b.dataset.ir === aba); b.setAttribute('aria-selected', b.dataset.ir === aba); });
+  // O botão "Salvar ajustes" só aparece nas abas que usam ele
+  const salvar = $('#btnSalvarAj');
+  if (salvar) salvar.hidden = ['usuarios', 'mensagens'].includes(aba);
+  if (aba === 'cartao' && typeof atualizarPrevias === 'function') requestAnimationFrame(atualizarPrevias);
+  if (aba === 'usuarios') carregarUsuarios();
+  const nav = $('.abas-aj'); if (nav) nav.scrollIntoView({ block: 'nearest' });
+}
+
+/** Atalho: abre Ajustes direto numa aba (ex.: "usuarios"). */
+function irParaAjustes(aba) {
+  ABA_AJ_ATUAL = aba;
+  fecharModal();
+  mostrarTela('ajustes');
+}
+
 async function carregarAjustes() {
-  dica('#dicaAjustes', 'ajustes', 'Configurações da empresa (somente administradores). Depois de alterar, clique em <b>Salvar ajustes</b> no fim da página. O logo é salvo na hora em que você envia.');
+  dica('#dicaAjustes', 'ajustes2', 'Configurações (somente administradores). Escolha uma <b>aba</b> abaixo: Empresa, Cartão, <b>Usuários</b>, Mensagens, Envio automático ou WhatsApp. Depois de alterar, clique em <b>Salvar ajustes</b>.');
   const box = $('#ajustes');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
-  try { AJ = await run('api_getAjustes'); renderAjustes(); carregarUsuarios(); }
+  try { AJ = await run('api_getAjustes'); renderAjustes(); }
   catch (e) { box.innerHTML = '<div class="vazio">' + esc(msgErro(e)) + '</div>'; }
 }
 
@@ -1198,8 +1229,9 @@ function renderAjustes() {
   Object.keys(AJ.config).forEach(k => v[k] = AJ.config[k].valor);
   const msgs = t => (AJ.mensagens[t] || []).map(m => msgItem(t, m)).join('');
   $('#ajustes').innerHTML =
+    '<div class="abas-aj" role="tablist">' + ABAS_AJ.map(a => '<button type="button" role="tab" data-ir="' + a[0] + '"><i class="' + a[2] + '"></i><span>' + a[1] + '</span></button>').join('') + '</div>' +
     // Empresa
-    '<div class="painel" id="pEmpresa"><h3><i class="fa-solid fa-building"></i> Empresa</h3>' +
+    '<div class="painel" id="pEmpresa" data-aba="empresa"><h3><i class="fa-solid fa-building"></i> Empresa</h3>' +
     '<p class="dica">O logo/brasão aparece no topo do app, na tela de login e no rodapé do cartão.</p>' +
     blocoLogo('aLogo', AJ.logo) +
     camposEmpresa(v).replace(/data-e=/g, 'data-k=') +
@@ -1209,13 +1241,13 @@ function renderAjustes() {
     painelCartao() +
 
     // Usuários
-    '<div class="painel"><h3><i class="fa-solid fa-user-shield"></i> Usuários</h3>' +
+    '<div class="painel" id="pUsuarios" data-aba="usuarios"><h3><i class="fa-solid fa-user-shield"></i> Usuários</h3>' +
     '<p class="dica">Cada pessoa do RH deve ter o seu login. Use os botões de cada usuário para <b>editar</b>, <b>redefinir a senha</b>, <b>bloquear/liberar</b> (interruptor) ou <b>excluir</b>.<br><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.</p>' +
     '<div id="listaUsuarios"><div class="carregando"><div class="spin"></div></div></div>' +
     '<button class="btn btn-prim btn-peq" id="btnNovoUsuario" style="margin-top:6px"><i class="fa-solid fa-user-plus"></i> Novo usuário</button></div>' +
 
     // Mensagens
-    '<div class="painel"><h3><i class="fa-regular fa-message"></i> Mensagens</h3>' +
+    '<div class="painel" data-aba="mensagens"><h3><i class="fa-regular fa-message"></i> Mensagens</h3>' +
     '<p class="dica">Cadastre quantos modelos quiser: o sistema escolhe um para cada pessoa, variando de um ano para o outro. Variáveis (toque para copiar):</p>' +
     '<div class="vars">' + ['{primeiro_nome}', '{nome}', '{querido}', '{cargo}', '{setor}', '{empresa}', '{cidade}', '{data}'].map(x => '<code>' + x + '</code>').join('') + '</div>' +
     '<label style="margin-top:12px">Mensagens pessoais (para o aniversariante)</label><div id="msgPESSOAL">' + msgs('PESSOAL') + '</div>' +
@@ -1225,7 +1257,7 @@ function renderAjustes() {
     '<div style="margin-top:12px"><button class="btn btn-prim" id="btnSalvarMsgs"><i class="fa-solid fa-floppy-disk"></i> Salvar mensagens</button></div></div>' +
 
     // Automático
-    '<div class="painel"><h3><i class="fa-solid fa-robot"></i> Envio automático</h3>' +
+    '<div class="painel" data-aba="automatico"><h3><i class="fa-solid fa-robot"></i> Envio automático</h3>' +
     '<p class="dica">Todo dia, no horário escolhido, o sistema gera o cartão e envia pelo WhatsApp para a pessoa e para o grupo. Precisa da API do WhatsApp (abaixo). Instagram e Facebook não permitem envio automático: nesses, o envio é pelo botão.</p>' +
     '<div class="grade2">' + sel('ENVIAR_PESSOAL', 'Enviar no WhatsApp do aniversariante', [['SIM', 'Sim'], ['NAO', 'Não']]) +
     sel('ENVIAR_GRUPO', 'Enviar no grupo', [['SIM', 'Sim'], ['NAO', 'Não']]) + '</div>' +
@@ -1236,7 +1268,7 @@ function renderAjustes() {
     '<span class="chip ' + (AJ.autoAtivo ? 'ok' : '') + '" style="align-self:center">' + (AJ.autoAtivo ? 'Ativo' : 'Desligado') + '</span></div></div>' +
 
     // WhatsApp API
-    '<div class="painel"><h3><i class="fa-brands fa-whatsapp"></i> WhatsApp (envio em 1 clique e automático)</h3>' +
+    '<div class="painel" data-aba="whatsapp"><h3><i class="fa-brands fa-whatsapp"></i> WhatsApp (envio em 1 clique e automático)</h3>' +
     '<p class="dica">Conecte um número de WhatsApp a uma API: <b>Evolution API</b> (gratuita, no seu servidor) ou <b>Z-API</b> (paga, pronta). Sem API, os botões funcionam no modo manual.</p>' +
     sel('API_PROVEDOR', 'Provedor', [['NENHUM', 'Nenhum (modo manual)'], ['EVOLUTION', 'Evolution API'], ['ZAPI', 'Z-API']]) +
     campo('API_URL', 'URL do servidor (só Evolution)', { ph: 'https://api.seudominio.com.br' }) +
@@ -1252,6 +1284,8 @@ function renderAjustes() {
     '<p class="dica" style="text-align:center"><a href="' + esc(AJ.planilhaUrl) + '" target="_blank">Abrir a planilha</a> (cadastro em massa e histórico completo)</p>' +
     '<button class="btn btn-prim" id="btnSalvarAj" style="width:100%;padding:14px;margin-bottom:20px;position:sticky;bottom:78px"><i class="fa-solid fa-floppy-disk"></i> Salvar ajustes</button>';
 
+  document.querySelectorAll('.abas-aj [data-ir]').forEach(b => b.onclick = () => abrirAbaAjustes(b.dataset.ir));
+  abrirAbaAjustes(ABA_AJ_ATUAL);
   const palA = $('#pEmpresa [data-paleta]');
   ligarLogo('aLogo', async (u, remover) => {
     try {
