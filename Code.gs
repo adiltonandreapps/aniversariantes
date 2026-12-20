@@ -320,7 +320,7 @@ function prepararNovaEmpresa() {
  * da planilha, na conta da instituição. Automático 1 vez por semana;
  * guarda as 12 mais recentes.
  * ==================================================================== */
-function fazerBackupPlanilha_(forcar) {
+function fazerBackupPlanilha_(forcar, preservarId) {
   const cfg = getConfig_();
   const ultimo = Number(cfg.BACKUP_ULTIMO || 0);
   if (!forcar && Date.now() - ultimo < 7 * 86400000) return null;
@@ -335,7 +335,7 @@ function fazerBackupPlanilha_(forcar) {
   const arqs = [];
   const it = pasta.getFiles();
   while (it.hasNext()) arqs.push(it.next());
-  arqs.sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(12).forEach(f => f.setTrashed(true));
+  arqs.filter(f => f.getId() !== preservarId).sort((a, b) => b.getDateCreated() - a.getDateCreated()).slice(12).forEach(f => f.setTrashed(true));
   return copia;
 }
 
@@ -384,7 +384,7 @@ function importarDeOutraPlanilha_(link) {
   try {
     estruturaPlanilha_();
     estruturaDrive_();
-    try { fazerBackupPlanilha_(true); } catch (e) { }
+    try { fazerBackupPlanilha_(true, id); } catch (e) { }
     let cfg = getConfig_();
     const resumo = [];
 
@@ -1683,6 +1683,25 @@ function api_backupAgora(token) {
   auth_(token, true);
   const c = fazerBackupPlanilha_(true);
   return { nome: c.getName(), pastaUrl: 'https://drive.google.com/drive/folders/' + getConfig_().PASTA_BACKUPS_ID };
+}
+
+/** Lista as cópias de segurança para restaurar pelo app (sem abrir o Drive). */
+function api_listarCopias(token) {
+  auth_(token, true);
+  const cfg = getConfig_();
+  if (!existe_(cfg.PASTA_BACKUPS_ID)) return [];
+  const l = [];
+  const it = DriveApp.getFolderById(cfg.PASTA_BACKUPS_ID).getFilesByType(MimeType.GOOGLE_SHEETS);
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) l.push({ id: f.getId(), nome: f.getName(), t: f.getDateCreated().getTime() }); }
+  return l.sort((a, b) => b.t - a.t).map(x => ({ id: x.id, nome: x.nome, quando: Utilities.formatDate(new Date(x.t), tz_(), "dd/MM/yyyy 'às' HH:mm") }));
+}
+
+/** Restaura uma cópia da pasta de cópias de segurança (antes guarda o estado atual). */
+function api_restaurarCopia(token, id) {
+  auth_(token, true);
+  if (!api_listarCopias(token).some(c => c.id === id)) throw new Error('Cópia não encontrada na pasta de cópias de segurança.');
+  const r = importarDeOutraPlanilha_(id);
+  return { resumo: 'Cópia restaurada. ' + String((r && r.resumo) || '').replace(/\n+/g, ' ').replace('A planilha antiga não foi alterada.', '') };
 }
 
 /** Força recriar os modelos (ex.: depois de trocar o logo ou se algum modelo foi apagado). */

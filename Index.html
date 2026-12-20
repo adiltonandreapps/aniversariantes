@@ -62,12 +62,13 @@
       <div id="listaProximos"></div>
     </section>
 
-    <!-- EQUIPE -->
+    <!-- CADASTRO DE ANIVERSARIANTES -->
     <section id="tela-equipe" class="tela" hidden>
+      <h2 class="titulo">Cadastro de aniversariantes</h2>
       <div id="dicaEquipe"></div>
       <div class="barra">
         <input type="search" id="busca" placeholder="🔍 Buscar por nome, cargo ou setor…">
-        <button class="btn btn-prim" id="btnNovo"><i class="fa-solid fa-user-plus"></i> Novo colaborador</button>
+        <button class="btn btn-prim" id="btnNovo"><i class="fa-solid fa-user-plus"></i> Novo aniversariante</button>
       </div>
       <div id="resumoEquipe"></div>
       <div class="filtros" id="filtros">
@@ -95,11 +96,12 @@
     <!-- AJUSTES -->
     <section id="tela-ajustes" class="tela" hidden><div id="dicaAjustes"></div><div id="ajustes"></div></section>
   </main>
+  <button class="fab" id="fabNovo" hidden title="Cadastrar um novo aniversariante"><i class="fa-solid fa-plus"></i><span>Novo aniversariante</span></button>
 
   <nav class="menu" id="menu" hidden>
     <button data-tela="hoje" class="ativo"><i class="fa-solid fa-gift"></i><span>Hoje</span></button>
     <button data-tela="proximos"><i class="fa-regular fa-calendar"></i><span>Próximos</span></button>
-    <button data-tela="equipe"><i class="fa-solid fa-users"></i><span>Equipe</span></button>
+    <button data-tela="equipe"><i class="fa-solid fa-address-book"></i><span>Cadastro</span></button>
     <button data-tela="historico"><i class="fa-solid fa-clock-rotate-left"></i><span>Histórico</span></button>
     <button data-tela="ajustes"><i class="fa-solid fa-gear"></i><span>Ajustes</span></button>
   </nav>

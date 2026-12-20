@@ -97,6 +97,13 @@ Em 1 a 2 minutos o app fica no ar em **https://adiltonandreapps.github.io/aniver
 
 > A proteção vale para o seu link oficial. Como o app roda no navegador, alguém com conhecimento técnico poderia copiar o código e publicar por conta própria, mas precisaria criar o próprio projeto no Google Cloud, sem usar o seu.
 
+## A planilha do cliente fica protegida
+O cliente não precisa (nem deve) abrir a planilha: o app não mostra links para ela nem para a pasta, e tudo (incluir, editar, excluir, fazer e restaurar cópias) é feito pelo app. Ao criar ou abrir uma empresa, o app:
+- coloca em todas as abas uma **proteção com aviso**: quem tentar editar direto no Google Planilhas recebe um alerta para usar o app;
+- **oculta as abas internas** (Config, Mensagens, Log e Usuários).
+
+Como a planilha está no Drive do próprio cliente, ele continua sendo o dono e poderia tirar a proteção se insistisse. A proteção evita mudanças sem querer.
+
 ## Manuais (com prints das telas)
 Ficam publicados junto com o app e aparecem no botão **Ajuda** (no alto de todas as telas), na tela inicial, na tela de pedido e no PIN:
 - **Manual 1 – Como pedir a liberação:** `<seu link>/manual/liberacao.html`

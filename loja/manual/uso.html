@@ -23,7 +23,7 @@
     <h2>Neste manual</h2>
     <ol>
       <li><a href="#empresa">Cadastrar a empresa</a></li>
-      <li><a href="#colaboradores">Cadastrar colaboradores</a></li>
+      <li><a href="#colaboradores">Incluir, editar e excluir aniversariantes</a></li>
       <li><a href="#fotos">Fotos em lote e cadastros incompletos</a></li>
       <li><a href="#hoje">Hoje: cartão e envio</a></li>
       <li><a href="#proximos">Próximos e Histórico</a></li>
@@ -71,7 +71,8 @@
           <li><b>Criar dentro de uma pasta que eu escolher</b>: abre o Google Drive para você escolher a pasta (por exemplo, uma pasta do RH). O app cria a pasta da empresa <b>dentro</b> dela.</li>
         </ul>
         <p>Depois, em <b>3. Você (administrador)</b>, confira o seu nome e <b>crie um PIN</b> de 4 a 8 números. Repita o PIN e toque em <span class="btn-ex verde"><i class="fa-solid fa-check"></i> Criar empresa e entrar</span>. Leva uns 10 segundos.</p>
-        <div class="caixa dica"><i class="fa-brands fa-google-drive"></i><div>Dentro da pasta da empresa ficam a planilha <b>"Aniversariantes – nome da empresa"</b> e as pastas <b>Fotos dos colaboradores</b> e <b>Cópias de segurança</b>. Os dados são seus: o desenvolvedor do app não tem acesso a eles.</div></div>
+        <div class="caixa dica"><i class="fa-brands fa-google-drive"></i><div>O app guarda os dados numa pasta do seu Google Drive. Os dados são seus: o desenvolvedor do app não tem acesso a eles.</div></div>
+        <div class="caixa atencao"><i class="fa-solid fa-hand"></i><div><b>Não mexa nessa pasta nem na planilha dentro dela.</b> Tudo (incluir, alterar, excluir, restaurar cópias) é feito pelo app. A planilha é protegida: quem tentar editar direto nela recebe um aviso.</div></div>
         <div class="caixa atencao"><i class="fa-solid fa-key"></i><div>Guarde bem o PIN. Ele é pedido sempre que o app é aberto, mesmo que a conta Google já esteja conectada.</div></div>
       </div>
       <figure class="tela"><img src="img/m2-01-cad-4.png" alt="Escolha da pasta e criação do PIN"><figcaption>Pasta no Drive e PIN</figcaption></figure>
@@ -80,10 +81,15 @@
 
   <!-- 2 -->
   <section class="passo" id="colaboradores">
-    <h2><span class="num">2</span> Cadastrar colaboradores</h2>
-    <p>No menu de baixo, toque em <span class="btn-ex"><i class="fa-solid fa-users"></i> Equipe</span> e depois em <span class="btn-ex verde"><i class="fa-solid fa-user-plus"></i> Novo colaborador</span>.</p>
+    <h2><span class="num">2</span> Incluir, editar e excluir aniversariantes</h2>
+    <p>Para cadastrar uma pessoa, use qualquer um destes caminhos:</p>
+    <ul class="acoes">
+      <li>o botão redondo azul <span class="btn-ex"><i class="fa-solid fa-plus"></i></span> (<b>Novo aniversariante</b>), que fica no canto de baixo das telas <b>Hoje</b>, <b>Próximos</b> e <b>Cadastro</b>;</li>
+      <li>ou, no menu de baixo, <span class="btn-ex"><i class="fa-solid fa-address-book"></i> Cadastro</span> e depois <span class="btn-ex verde"><i class="fa-solid fa-user-plus"></i> Novo aniversariante</span>.</li>
+    </ul>
     <div class="par">
       <div>
+        <h3>Preencher o cadastro</h3>
         <ol class="acoes">
           <li><b>Nome completo</b> e <b>Data de nascimento</b> são obrigatórios.</li>
           <li><b>Como é chamado(a)</b>: o apelido usado no "Parabéns, ___!". Se ficar vazio, o app usa o primeiro nome.</li>
@@ -95,19 +101,32 @@
         </ol>
         <p>Toque em <span class="btn-ex verde"><i class="fa-solid fa-check"></i> Salvar</span>. Aparece a mensagem de sucesso e a pessoa entra na lista.</p>
       </div>
-      <figure class="tela"><img src="img/m2-04-novo-colaborador.png" alt="Formulário de novo colaborador"><figcaption>Novo colaborador</figcaption></figure>
+      <figure class="tela"><img src="img/m2-04-novo-colaborador.png" alt="Formulário de novo aniversariante"><figcaption>Novo aniversariante</figcaption></figure>
     </div>
     <div class="par inv">
-      <figure class="tela"><img src="img/m2-05-equipe-lista.png" alt="Lista da equipe"><figcaption>A equipe cadastrada</figcaption></figure>
+      <figure class="tela"><img src="img/m2-05-equipe-lista.png" alt="Tela Cadastro com a lista de aniversariantes"><figcaption>Tela Cadastro</figcaption></figure>
       <div>
-        <h3>A lista da equipe</h3>
+        <h3>Editar, desativar e excluir</h3>
+        <p>Na tela <b>Cadastro</b>, cada pessoa tem os botões:</p>
         <ul class="acoes">
-          <li>Use a <b>busca</b> e os filtros <b>Todos / Ativos / Desativados</b>.</li>
-          <li>Toque numa pessoa para <b>alterar</b> os dados ou a foto.</li>
-          <li>Use o <b>interruptor</b> à direita para <b>desativar</b> quem saiu da empresa. A pessoa deixa de receber mensagens, mas o cadastro continua guardado.</li>
+          <li><span class="btn-ex"><i class="fa-solid fa-pen"></i> Editar</span>: altera os dados ou a foto. Tocar no nome também abre o cadastro, e na tela <b>Próximos</b> também.</li>
+          <li><b>Interruptor Ativo/Inativo</b>: use para quem <b>saiu da empresa</b>. A pessoa deixa de receber mensagens, mas o cadastro e o histórico continuam guardados.</li>
+          <li><span class="btn-ex" style="background:#FDECEC;border-color:#F6C9C9;color:#C0392B"><i class="fa-solid fa-trash"></i> Excluir</span>: apaga o cadastro de vez.</li>
         </ul>
+        <p>Use a <b>busca</b> e os filtros <b>Todos / Ativos / Desativados</b> para achar alguém rápido.</p>
         <div class="caixa dica"><i class="fa-solid fa-file-import"></i><div>Já tem uma planilha antiga com os aniversariantes? Em <i>Ajustes › Empresa</i>, no fim da página, use <b>Trazer dados de uma planilha antiga</b>.</div></div>
       </div>
+    </div>
+    <div class="par">
+      <div>
+        <h3>O app sempre pergunta antes de apagar</h3>
+        <p>Antes de excluir uma pessoa, remover uma foto ou o logo, apagar um modelo de mensagem, voltar às cores originais, remover alguém da equipe ou restaurar uma cópia, o app mostra um <b>aviso de confirmação</b>.</p>
+        <ul class="acoes">
+          <li>Toque em <b>Cancelar</b> se tocou sem querer: nada é alterado.</li>
+          <li>O botão vermelho confirma a ação.</li>
+        </ul>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-05b-excluir-aviso.png" alt="Aviso antes de excluir"><figcaption>Aviso antes de excluir</figcaption></figure>
     </div>
   </section>
 
@@ -119,7 +138,7 @@
         <h3>Enviar várias fotos de uma vez</h3>
         <ol class="acoes">
           <li>Dê às fotos o nome da pessoa, por exemplo <i>Juliana Martins.jpg</i>.</li>
-          <li>No fim da tela <b>Equipe</b>, em <b>Enviar várias fotos de uma vez</b>, toque em <span class="btn-ex"><i class="fa-solid fa-folder-open"></i> Selecionar fotos</span> e selecione todas.</li>
+          <li>No fim da tela <b>Cadastro</b>, em <b>Enviar várias fotos de uma vez</b>, toque em <span class="btn-ex"><i class="fa-solid fa-folder-open"></i> Selecionar fotos</span> e selecione todas.</li>
           <li>O app reconhece cada pessoa pelo nome do arquivo. Confira a lista; as fotos não reconhecidas ficam como "ignorar" e você escolhe a pessoa manualmente.</li>
           <li>Toque em <span class="btn-ex verde"><i class="fa-solid fa-upload"></i> Enviar fotos</span>.</li>
         </ol>
@@ -127,7 +146,7 @@
       </div>
       <div>
         <h3>Completar cadastros</h3>
-        <p>Quando falta foto, sexo ou WhatsApp em algum cadastro, a Equipe mostra o aviso amarelo <b>cadastro(s) incompleto(s)</b>. Toque em <span class="btn-ex verde"><i class="fa-solid fa-wand-magic-sparkles"></i> Completar cadastros</span>: o app abre uma pessoa por vez, só com o que falta. Use <b>Pular</b> para deixar para depois.</p>
+        <p>Quando falta foto, sexo ou WhatsApp em algum cadastro, a tela Cadastro mostra o aviso amarelo <b>cadastro(s) incompleto(s)</b>. Toque em <span class="btn-ex verde"><i class="fa-solid fa-wand-magic-sparkles"></i> Completar cadastros</span>: o app abre uma pessoa por vez, só com o que falta. Use <b>Pular</b> para deixar para depois.</p>
         <figure class="tela"><img src="img/m2-06-completar.png" alt="Completar cadastros"></figure>
       </div>
     </div>
@@ -144,7 +163,7 @@
           <li>Confira a <b>Mensagem pessoal</b>. Você pode editar o texto antes de enviar.</li>
           <li>Em <b>Mensagem para o grupo</b> fica o texto para o grupo da empresa.</li>
         </ul>
-        <div class="caixa dica"><i class="fa-solid fa-calendar-check"></i><div>Se ninguém faz aniversário hoje, a tela mostra os próximos aniversariantes.</div></div>
+        <div class="caixa dica"><i class="fa-solid fa-calendar-check"></i><div>Se ninguém faz aniversário hoje, a tela mostra quem é o próximo e o botão <b>Cadastrar aniversariante</b>.</div></div>
       </div>
       <figure class="tela"><img src="img/m2-08-hoje.png" alt="Tela Hoje com o cartão"><figcaption>Aniversariante do dia</figcaption></figure>
     </div>
@@ -169,7 +188,7 @@
     <h2><span class="num">5</span> Próximos e Histórico</h2>
     <div class="duas">
       <div>
-        <p><span class="btn-ex"><i class="fa-solid fa-calendar"></i> Próximos</span> mostra quem faz aniversário nos próximos 30 dias (Amanhã, em 5 dias…). Aproveite para conferir se essas pessoas já têm foto e WhatsApp.</p>
+        <p><span class="btn-ex"><i class="fa-solid fa-calendar"></i> Próximos</span> mostra quem faz aniversário nos próximos 30 dias (Amanhã, em 5 dias…). Toque numa pessoa para abrir o cadastro e conferir se ela já tem foto e WhatsApp.</p>
         <figure class="tela"><img src="img/m2-11-proximos.png" alt="Próximos aniversariantes"></figure>
       </div>
       <div>
@@ -186,7 +205,7 @@
     <div class="duas">
       <div>
         <h3>Empresa</h3>
-        <p>Troque o logo, os dados e as cores. No fim desta aba ficam as <a href="#backup">cópias de segurança</a> e a opção de trazer dados de uma planilha antiga.</p>
+        <p>Troque o logo, os dados e as cores. No fim desta aba ficam as <a href="#backup">cópias de segurança</a> (fazer e restaurar) e a opção de trazer dados de uma planilha antiga.</p>
         <figure class="tela"><img src="img/m2-13-ajustes-empresa.png" alt="Ajustes da empresa"></figure>
       </div>
       <div>
@@ -297,19 +316,34 @@
     <h2><span class="num">10</span> Cópias de segurança (backup)</h2>
     <div class="par">
       <div>
-        <p>Os dados ficam no Google Drive da conta que cadastrou a empresa, e o app faz cópias de segurança da planilha:</p>
+        <p>Tudo é feito em <i>Ajustes › Empresa</i>, no fim da página, sem precisar abrir o Google Drive.</p>
+        <h3>Fazer uma cópia</h3>
         <ul class="acoes">
-          <li><b>Automática</b>: <b>uma vez por semana</b>, quando um administrador abre o app. A cópia vai para a pasta <b>Cópias de segurança</b>, e o app guarda as 12 mais recentes.</li>
-          <li><b>Manual</b>: em <i>Ajustes › Empresa</i>, no fim da página, toque em <span class="btn-ex"><i class="fa-solid fa-floppy-disk"></i> Fazer cópia agora</span>. Faça uma antes de grandes mudanças.</li>
+          <li><b>Automática</b>: <b>uma vez por semana</b>, quando um administrador abre o app. O app guarda as 12 cópias mais recentes.</li>
+          <li><b>Na hora</b>: toque em <span class="btn-ex"><i class="fa-solid fa-floppy-disk"></i> Fazer cópia agora</span>. Faça uma antes de grandes mudanças, como excluir várias pessoas.</li>
         </ul>
-        <ul class="acoes">
-          <li><span class="btn-ex"><i class="fa-solid fa-table-list"></i> Ver cópias</span> abre a pasta das cópias no Google Drive.</li>
-          <li><span class="btn-ex"><i class="fa-brands fa-google-drive"></i> Pasta do sistema</span> abre a pasta da empresa (planilha e fotos).</li>
-        </ul>
-        <div class="caixa dica"><i class="fa-solid fa-rotate-left"></i><div><b>Como voltar uma cópia:</b> em <i>Ajustes › Empresa</i>, use <b>Trazer dados de uma planilha antiga</b> e escolha a cópia desejada na pasta <b>Cópias de segurança</b>. O app faz sozinho uma cópia do estado atual antes de trazer os dados; a equipe (usuários) é mantida.</div></div>
-        <div class="caixa ok"><i class="fa-solid fa-shield-halved"></i><div>Mesmo sem o app, os dados continuam seus: a planilha pode ser aberta normalmente no Google Planilhas.</div></div>
+        <p>A data da última cópia aparece logo acima dos botões.</p>
       </div>
-      <figure class="tela recorte"><img src="img/m2-19-backup.png" alt="Cópias de segurança"><figcaption>Ajustes › Empresa › cópias de segurança</figcaption></figure>
+      <figure class="tela recorte"><img src="img/m2-19-backup.png" alt="Botões de cópia de segurança"><figcaption>Ajustes › Empresa › cópias de segurança</figcaption></figure>
+    </div>
+    <div class="par inv">
+      <figure class="tela recorte"><img src="img/m2-19b-restaurar.png" alt="Lista de cópias para restaurar"><figcaption>Escolher a cópia</figcaption></figure>
+      <div>
+        <h3>Restaurar uma cópia</h3>
+        <ol class="acoes">
+          <li>Toque em <span class="btn-ex"><i class="fa-solid fa-clock-rotate-left"></i> Restaurar uma cópia</span>.</li>
+          <li>Aparece a lista de cópias, da mais nova para a mais antiga, com a data e a hora de cada uma.</li>
+          <li>Toque em <b>Restaurar</b> na cópia desejada e confirme no aviso.</li>
+        </ol>
+        <p>Os aniversariantes, as mensagens e o histórico voltam a ficar como estavam na data da cópia. A equipe do RH (usuários e PINs) não muda.</p>
+        <div class="caixa ok"><i class="fa-solid fa-shield-halved"></i><div><b>Dá para voltar atrás:</b> antes de restaurar, o app guarda sozinho uma cópia do estado atual. Se restaurou a cópia errada, é só restaurar essa cópia mais recente.</div></div>
+      </div>
+    </div>
+    <div class="par">
+      <div>
+        <div class="caixa atencao" style="margin-top:0"><i class="fa-solid fa-hand"></i><div><b>Por que não mexer na planilha?</b> O app depende da arrumação da planilha. Uma coluna apagada ou um valor digitado fora do padrão pode fazer aniversariantes sumirem ou o envio falhar. Por isso, a planilha fica protegida e as abas internas ficam ocultas.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-19c-restaurar-aviso.png" alt="Aviso antes de restaurar"><figcaption>Aviso antes de restaurar</figcaption></figure>
     </div>
   </section>
 

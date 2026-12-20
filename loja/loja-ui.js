@@ -120,8 +120,10 @@ const MANUAIS = {
   liberacao: { arq: 'manual/liberacao.html', titulo: 'Manual 1 – Como pedir a liberação', icone: 'fa-paper-plane' },
   uso: { arq: 'manual/uso.html', titulo: 'Manual 2 – Como usar o app', icone: 'fa-book-open' }
 };
+// O Manual 2 (uso) só aparece depois que a conta foi liberada ou já está numa empresa.
+let LIBERADO_UI = false;
 function linksAjuda(destaque) {
-  return '<div class="links-ajuda">' + Object.keys(MANUAIS).map(k =>
+  return '<div class="links-ajuda">' + Object.keys(MANUAIS).filter(k => k !== 'uso' || LIBERADO_UI).map(k =>
     '<a href="' + MANUAIS[k].arq + '" target="_blank" rel="noopener" class="' + (k === destaque ? 'on' : '') + '"><i class="fa-solid ' + MANUAIS[k].icone + '"></i> ' + MANUAIS[k].titulo + '</a>').join('') + '</div>';
 }
 function ligarAjuda() { }
@@ -161,6 +163,7 @@ function marcaLogin() {
 }
 
 function telaInicio(aviso) {
+  LIBERADO_UI = false;
   telaEntrada(
     '<i class="fa-solid fa-cake-candles fa-3x" style="color:var(--ouro)"></i>' +
     '<h2>Aniversariantes</h2>' +
@@ -190,6 +193,7 @@ async function telaEmpresas(forcarLista) {
   const salva = LS.ler('emp');
   if (!forcarLista && salva && salva.id) return abrirEmpresa(salva.id);
   if (!forcarLista && lista.length === 1 && !dev) return abrirEmpresa(lista[0].id);
+  LIBERADO_UI = !!(lic.ok || lista.length);
   if (!lista.length && !lic.ok) return telaSolicitar(lic);
   const minhas = lista.filter(e => String(e.dono).toLowerCase() === conta.email).length;
   const podeCriar = lic.ok && minhas < (lic.limite || 1);
@@ -261,6 +265,7 @@ function campoPin(id, ph) {
 }
 
 function telaPin(aviso) {
+  LIBERADO_UI = true;
   const conta = LS.ler('conta') || {}, emp = LS.ler('emp') || {};
   if (!conta.email || !emp.id) return telaInicio();
   const m = LS.ler('marca'); if (m) aplicarMarca(m);
@@ -336,6 +341,7 @@ function telaCriarPin(aviso) {
 }
 
 async function entrou() {
+  LIBERADO_UI = true;
   TOKEN = 'online';
   ESTADO = await SERV.api_estado();
   aplicarMarca(ESTADO.empresa);

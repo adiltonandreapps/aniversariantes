@@ -326,18 +326,19 @@ async function enviarWhatsAsync_(cfg, destino, legenda, dataUrlImagem) {
 }
 
 /* ---------------- Cópia de segurança (no Drive do cliente) ---------------- */
-async function fazerBackupAsync_(forcar) {
+async function fazerBackupAsync_(forcar, preservarId) {
   const cfg = await getConfigAsync_();
   const ultimo = Number(cfg.BACKUP_ULTIMO || 0);
   if (!forcar && Date.now() - ultimo < 7 * 86400000) return null;
   let pasta = cfg.PASTA_BACKUPS_ID;
   if (!(await existeArquivo_(pasta))) { pasta = (await criarPasta_('Cópias de segurança', cfg.PASTA_RAIZ_ID)).id; }
-  const nome = 'Cópia ' + (EMP.titulo || 'Aniversariantes') + ' – ' + hojePartes_().map(pad_).join('-') + ' ' + pad_(new Date().getHours()) + 'h' + pad_(new Date().getMinutes());
+  const agora = new Date();
+  const nome = 'Cópia ' + (EMP.titulo || 'Aniversariantes') + ' – ' + pad_(agora.getDate()) + '-' + pad_(agora.getMonth() + 1) + '-' + agora.getFullYear() + ' ' + pad_(agora.getHours()) + 'h' + pad_(agora.getMinutes());
   const copia = await gfetch(API.DRIVE + '/' + EMP.id + '/copy?supportsAllDrives=true&fields=id,name', { method: 'POST', json: { name: nome, parents: [pasta] } });
   await setConfigs_({ PASTA_BACKUPS_ID: pasta, BACKUP_ULTIMO: String(Date.now()) });
   try {
     const l = await gfetch(API.DRIVE + '?q=' + encodeURIComponent("'" + pasta + "' in parents and trashed=false") + '&orderBy=createdTime desc&fields=files(id)&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true');
-    for (const f of (l.files || []).slice(12)) await lixeira_(f.id);
+    for (const f of (l.files || []).filter(x => x.id !== preservarId).slice(12)) await lixeira_(f.id);
   } catch (e) { }
   return copia;
 }
@@ -534,10 +535,9 @@ SERV.api_getAjustes = async function () {
   if (!dono) { try { dono = (((await infoArquivo_(EMP.id, 'owners(emailAddress)')).owners || [])[0] || {}).emailAddress || ''; EMP.dono = dono; } catch (e) { } }
   return {
     config: config, logo: await baixarDataUrl_(cfg.LOGO_ID), mensagens: await lerMensagensAsync_(),
-    modelosUrl: '', pastaUrl: cfg.PASTA_RAIZ_ID ? 'https://drive.google.com/drive/folders/' + cfg.PASTA_RAIZ_ID : '',
-    backupsUrl: cfg.PASTA_BACKUPS_ID ? 'https://drive.google.com/drive/folders/' + cfg.PASTA_BACKUPS_ID : '',
+    modelosUrl: '', pastaUrl: '', backupsUrl: '',   // o cliente não recebe links da planilha/pasta: tudo é feito pelo app
     backupUltimo: cfg.BACKUP_ULTIMO ? new Date(Number(cfg.BACKUP_ULTIMO)).toLocaleString('pt-BR').slice(0, 17) : '',
-    contaDados: dono || G.email, planilhaUrl: 'https://docs.google.com/spreadsheets/d/' + EMP.id + '/edit', autoAtivo: false
+    contaDados: dono || G.email, planilhaUrl: '', autoAtivo: false
   };
 };
 
@@ -612,8 +612,26 @@ SERV.api_recriarModelo = async function () { exigir_(true); return { ok: true };
 SERV.api_backupAgora = async function () {
   exigir_(true);
   const c = await fazerBackupAsync_(true);
+  return { nome: c.name };
+};
+
+/** Lista as cópias de segurança (mais recentes primeiro), para restaurar sem abrir o Drive. */
+SERV.api_listarCopias = async function () {
+  exigir_(true);
   const cfg = await getConfigAsync_();
-  return { nome: c.name, pastaUrl: 'https://drive.google.com/drive/folders/' + cfg.PASTA_BACKUPS_ID };
+  if (!cfg.PASTA_BACKUPS_ID) return [];
+  const l = await gfetch(API.DRIVE + '?q=' + encodeURIComponent("'" + cfg.PASTA_BACKUPS_ID + "' in parents and trashed=false and mimeType='application/vnd.google-apps.spreadsheet'") +
+    '&orderBy=createdTime desc&fields=files(id,name,createdTime)&pageSize=50&supportsAllDrives=true&includeItemsFromAllDrives=true');
+  return (l.files || []).map(f => ({ id: f.id, nome: f.name, quando: f.createdTime ? new Date(f.createdTime).toLocaleString('pt-BR').slice(0, 17).replace(',', ' às') : '' }));
+};
+
+/** Restaura uma cópia da pasta "Cópias de segurança" (antes guarda o estado atual). */
+SERV.api_restaurarCopia = async function (t, id) {
+  exigir_(true);
+  const lista = await SERV.api_listarCopias();
+  if (!lista.some(c => c.id === id)) throw new Error('Cópia não encontrada na pasta de cópias de segurança.');
+  const r = await SERV.importarPlanilha(id);
+  return { resumo: r.resumo.replace(/^Importados:/, 'Cópia restaurada:') };
 };
 
 /* ---------- Usuários (por e-mail) ---------- */
@@ -748,15 +766,36 @@ async function criarEmpresa_(dados, pastaEscolhidaId, logoDataUrl, pin) {
     CACHE_FOTOS[lid] = logoDataUrl;
     await setConfigs_({ LOGO_ID: lid });
   }
+  await protegerPlanilha_();
   return { id: EMP.id, nome: nome };
 }
 
 /** Abre uma empresa (planilha) e devolve o usuário desta conta Google nela. */
+/**
+ * Protege a planilha contra edição manual: cada aba ganha uma proteção "só aviso"
+ * (quem tentar editar direto no Google Planilhas vê um alerta para usar o app)
+ * e as abas internas ficam ocultas. O app continua lendo e gravando normalmente.
+ */
+async function protegerPlanilha_() {
+  try {
+    const r = await gfetch(API.SHEETS + '/' + EMP.id + '?fields=sheets(properties(sheetId,title,hidden),protectedRanges(protectedRangeId))');
+    const req = [];
+    (r.sheets || []).forEach(sh => {
+      const p = sh.properties;
+      if (!(sh.protectedRanges || []).length) req.push({ addProtectedRange: { protectedRange: { range: { sheetId: p.sheetId }, warningOnly: true,
+        description: '⚠️ Não altere esta planilha: use o app Aniversariantes. Mudanças feitas aqui podem estragar o app.' } } });
+      if (p.title !== ABA.FUNC && ABAS_APP.includes(p.title) && !p.hidden) req.push({ updateSheetProperties: { properties: { sheetId: p.sheetId, hidden: true }, fields: 'hidden' } });
+    });
+    if (req.length) await gfetch(API.SHEETS + '/' + EMP.id + ':batchUpdate', { method: 'POST', json: { requests: req } });
+  } catch (e) { if (String(e.message).includes('SESSAO_GOOGLE')) throw e; }
+}
+
 async function abrirEmpresa_(id) {
   EMP.id = id; EMP.cfg = null; EMP.dono = '';
   const lic = await situacaoEmpresa_(id);
   if (!lic.ok) { EMP.id = ''; throw new Error('EMPRESA_SUSPENSA|' + lic.motivo); }
   await carregarEstruturaPlanilha_();
+  protegerPlanilha_();   // em segundo plano
   const cfg = await getConfigAsync_();
   const u = (await lerUsuariosAsync_()).find(x => x.usuario === G.email);
   return { cfg: cfg, usuario: u || null };
@@ -805,7 +844,7 @@ SERV.importarPlanilha = async function (idOrigem) {
   };
   const funcs = await ler(ABA.FUNC);
   if (funcs === null) throw new Error('Não consegui ler a planilha escolhida. Ela é do app Aniversariantes?');
-  await fazerBackupAsync_(true).catch(() => { });
+  await fazerBackupAsync_(true, idOrigem).catch(() => { });
   const resumo = [];
   const cfgO = {};
   ((await ler(ABA.CFG)) || []).forEach(o => { if (o.Chave) cfgO[String(o.Chave).trim()] = o.Valor; });

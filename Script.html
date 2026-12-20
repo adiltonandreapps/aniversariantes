@@ -127,7 +127,10 @@ function fotoUploader(raiz, urlInicial, aoMudar) {
   ['dragenter', 'dragover'].forEach(ev => area.addEventListener(ev, e => { e.preventDefault(); area.classList.add('arrastando'); }));
   ['dragleave', 'drop'].forEach(ev => area.addEventListener(ev, e => { e.preventDefault(); area.classList.remove('arrastando'); }));
   area.addEventListener('drop', e => usar(e.dataTransfer.files[0]));
-  raiz.querySelector('[data-rem]').onclick = () => { mostrar(''); aoMudar({ foto: null, mini: null, remover: true }); };
+  raiz.querySelector('[data-rem]').onclick = async () => {
+    if (!await confirmar('Remover a foto?', 'A foto sai do cadastro quando você salvar. Para não remover, toque em Cancelar.', 'Remover foto', true)) return;
+    mostrar(''); aoMudar({ foto: null, mini: null, remover: true });
+  };
   return { mostrar: mostrar };
 }
 
@@ -222,6 +225,7 @@ $('#btnEntrar').onclick = entrar;
 $('#loginSenha').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 $('#loginUsuario').addEventListener('keydown', e => { if (e.key === 'Enter') $('#loginSenha').focus(); });
 $('#btnNovo').onclick = () => editarFuncionario(null);
+$('#fabNovo').onclick = () => editarFuncionario(null);
 $('#busca').addEventListener('input', renderEquipe);
 $('#btnUsuario').onclick = minhaConta;
 $('#fotosLote').onchange = e => { fotosEmLote([...e.target.files]); e.target.value = ''; };
@@ -232,6 +236,7 @@ function mostrarTela(nome) {
   const logado = !['login', 'setup', 'carregando'].includes(nome);
   $('#menu').hidden = !logado;
   $('#btnUsuario').hidden = !logado;
+  $('#fabNovo').hidden = !['hoje', 'proximos', 'equipe'].includes(nome);
   if (nome === 'equipe') carregarEquipe();
   if (nome === 'historico') carregarHistorico();
   if (nome === 'ajustes') carregarAjustes();
@@ -313,7 +318,10 @@ function ligarLogo(id, aoMudar) {
     try { const u = await redimensionar(arq, 600, 'image/png'); mostrar(u); aoMudar(u, false); }
     catch (er) { toast('Não foi possível ler essa imagem.', 'erro'); }
   };
-  $('#' + id + 'Rem').onclick = () => { mostrar(''); aoMudar('', true); };
+  $('#' + id + 'Rem').onclick = async () => {
+    if (!await confirmar('Remover o logo/brasão?', 'O logo deixa de aparecer no topo do app, na tela de entrada e nos cartões. Você pode enviar outro depois.', 'Remover logo', true)) return;
+    mostrar(''); aoMudar('', true);
+  };
 }
 
 function mostrarSetup() {
@@ -404,7 +412,9 @@ function renderHoje() {
   if (!DADOS.hoje.length) {
     const prox = DADOS.proximos[0];
     box.innerHTML = '<div class="vazio"><i class="fa-solid fa-calendar-check"></i><b>Nenhum aniversariante hoje.</b>' +
-      (prox ? '<br><br>Próximo: <b>' + esc(prox.nome) + '</b> em ' + esc(prox.diaMes) + ' (' + (prox.dias === 1 ? 'amanhã' : 'em ' + prox.dias + ' dias') + ')' : '') + '</div>';
+      (prox ? '<br><br>Próximo: <b>' + esc(prox.nome) + '</b> em ' + esc(prox.diaMes) + ' (' + (prox.dias === 1 ? 'amanhã' : 'em ' + prox.dias + ' dias') + ')' : '') +
+      '<br><br><button class="btn btn-prim" data-novo-aniv><i class="fa-solid fa-user-plus"></i> Cadastrar aniversariante</button></div>';
+    box.querySelector('[data-novo-aniv]').onclick = () => editarFuncionario(null);
     return;
   }
   const api = DADOS.apiAtiva;
@@ -581,13 +591,14 @@ async function acao(id, tipo, btn, el) {
 
 /* ================== PRÓXIMOS ================== */
 function renderProximos() {
-  dica('#dicaProximos', 'proximos', 'Quem faz aniversário nos próximos 30 dias. Aproveite para conferir se essas pessoas já têm <b>foto</b> e <b>WhatsApp</b> cadastrados (tela Equipe).');
+  dica('#dicaProximos', 'proximos', 'Quem faz aniversário nos próximos 30 dias. Aproveite para conferir se essas pessoas já têm <b>foto</b> e <b>WhatsApp</b> cadastrados (tela Cadastro). Toque numa pessoa para alterar o cadastro.');
   const l = DADOS.proximos;
   $('#listaProximos').innerHTML = l.length ? l.map(f =>
     '<div class="linha">' + avatar(f) + '<div class="info"><b>' + esc(f.nome) + '</b><small>' +
     esc(f.diaMes) + ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) + '</small></div><div class="dias">' +
     (f.dias === 1 ? 'Amanhã' : 'em ' + f.dias + ' dias') + '</div></div>').join('')
     : '<div class="vazio"><i class="fa-regular fa-calendar"></i>Nenhum aniversário nos próximos 30 dias.</div>';
+  $('#listaProximos').querySelectorAll('.linha').forEach((el, i) => { el.style.cursor = 'pointer'; el.title = 'Toque para ver ou alterar o cadastro'; el.onclick = () => abrirCadastroPorId(l[i].id); });
 }
 
 
@@ -873,7 +884,8 @@ function ligarPainelCartao() {
     toast('Modelo ' + b.dataset.modelo + ' – ' + NOMES_MODELOS[b.dataset.modelo] + ' selecionado. Clique em Salvar ajustes.', '');
   });
   $('#ajustes').addEventListener('input', e => { if (e.target.matches('[data-k]')) atualizarPrevias(); });
-  painel.querySelectorAll('[data-padrao]').forEach(b => b.onclick = () => {
+  painel.querySelectorAll('[data-padrao]').forEach(b => b.onclick = async () => {
+    if (!await confirmar('Voltar às cores originais?', 'As cores que você escolheu para esta versão do cartão serão trocadas pelas cores padrão do app.', 'Voltar às originais', true)) return;
     const sx = b.dataset.padrao, c = CORES_PADRAO[sx];
     painel.querySelector('[data-k=COR_' + sx + '_FUNDO]').value = c.fundo.toLowerCase();
     painel.querySelector('[data-k=COR_' + sx + '_DESTAQUE]').value = c.destaque.toLowerCase();
@@ -925,7 +937,8 @@ document.querySelectorAll('#filtros button').forEach(b => b.onclick = () => {
 
 async function carregarEquipe() {
   dica('#dicaEquipe', 'equipe', '<b>Como usar esta tela:</b><ul>' +
-    '<li><b>Novo colaborador</b>: cadastra uma pessoa com foto. Só nome e data de nascimento são obrigatórios.</li>' +
+    '<li><b>Novo aniversariante</b> (ou o botão <b>+</b>): cadastra uma pessoa com foto. Só nome e data de nascimento são obrigatórios.</li>' +
+    '<li>Use <b>Editar</b> para alterar os dados ou a foto e <b>Excluir</b> para apagar o cadastro.</li>' +
     '<li>Toque em uma pessoa para <b>alterar</b> os dados ou a foto.</li>' +
     '<li>Use o <b>interruptor</b> à direita para <b>ativar/desativar</b> (quem está desativado não recebe mensagens, mas continua salvo).</li>' +
     '<li><b>Completar cadastros</b> mostra, uma a uma, as pessoas que ainda estão sem foto, WhatsApp, cargo ou sexo (o sexo define as cores do cartão).</li></ul>');
@@ -958,7 +971,8 @@ function renderEquipe() {
   const q = normalizar($('#busca').value);
   const l = EQUIPE.filter(filtrar).filter(f => !q || normalizar([f.nome, f.cargo, f.setor, f.apelido].join(' ')).includes(q));
   if (!EQUIPE.length) {
-    $('#listaEquipe').innerHTML = '<div class="vazio"><i class="fa-solid fa-users"></i><b>Nenhum colaborador cadastrado ainda.</b><br>Clique em <b>Novo colaborador</b> para começar.</div>';
+    $('#listaEquipe').innerHTML = '<div class="vazio"><i class="fa-solid fa-users"></i><b>Nenhum aniversariante cadastrado ainda.</b><br>Toque em <b>Novo aniversariante</b> para começar.<br><br><button class="btn btn-prim" data-novo-aniv><i class="fa-solid fa-user-plus"></i> Cadastrar o primeiro</button></div>';
+    $('#listaEquipe').querySelector('[data-novo-aniv]').onclick = () => editarFuncionario(null);
     return;
   }
   const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data', sexo: '⚥ sem sexo' };
@@ -966,16 +980,60 @@ function renderEquipe() {
     '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '" title="Clique para alterar">' + avatar(f) +
     '<div class="info"><b>' + esc(f.nome) + '</b><small>🎂 ' + esc(f.diaMes || 'sem data') + (f.cargo || f.setor ? ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) : '') + '</small>' +
     (f.ativo && f.pendencias.length ? '<div>' + f.pendencias.map(p => '<span class="pend">' + (nomesPend[p] || p) + '</span>').join('') + '</div>' : '') +
-    (f.ativo ? '' : '<div><span class="pend" style="background:#EEE;color:#777">desativado</span></div>') + '</div>' +
+    (f.ativo ? '' : '<div><span class="pend" style="background:#EEE;color:#777">desativado</span></div>') +
+    '<div class="linha-acoes"><button type="button" class="btn btn-sec btn-peq" data-ed><i class="fa-solid fa-pen"></i> Editar</button>' +
+    '<button type="button" class="btn btn-perigo btn-peq" data-ex><i class="fa-solid fa-trash"></i> Excluir</button></div></div>' +
     '<div><label class="sw" title="' + (f.ativo ? 'Ativo: clique para desativar' : 'Desativado: clique para ativar') + '"><input type="checkbox" data-sw="' + esc(f.id) + '"' + (f.ativo ? ' checked' : '') + '><span></span></label>' +
     '<div class="sw-rot">' + (f.ativo ? 'Ativo' : 'Inativo') + '</div></div></div>').join('')
     : '<div class="vazio"><i class="fa-solid fa-filter"></i>Ninguém encontrado com esse filtro ou busca.</div>';
 
   $('#listaEquipe').querySelectorAll('.linha').forEach(el => el.onclick = e => {
     if (e.target.closest('.sw')) return;
-    editarFuncionario(EQUIPE.find(f => f.id === el.dataset.id));
+    const f = EQUIPE.find(x => x.id === el.dataset.id);
+    if (e.target.closest('[data-ex]')) return excluirFuncionario(f, e.target.closest('[data-ex]'));
+    editarFuncionario(f);
   });
   $('#listaEquipe').querySelectorAll('[data-sw]').forEach(sw => sw.onchange = () => alternarAtivo(sw.dataset.sw, sw.checked, sw));
+}
+
+/** Abre o cadastro de uma pessoa a partir do id (ex.: tela Próximos). */
+async function abrirCadastroPorId(id) {
+  try {
+    if (!EQUIPE.find(f => f.id === id)) EQUIPE = await run('api_listarFuncionarios');
+    const f = EQUIPE.find(x => x.id === id);
+    if (f) editarFuncionario(f);
+  } catch (e) { toast(msgErro(e), 'erro'); }
+}
+
+/** Excluir de vez, sempre com advertência. */
+async function excluirFuncionario(f, btn) {
+  const ok = await confirmar('Excluir ' + f.nome + '?', 'O cadastro e a foto serão apagados de vez e não dá para desfazer. Se a pessoa só saiu da empresa, prefira DESATIVAR (o interruptor ao lado do nome): o histórico continua.', 'Excluir de vez', true);
+  if (!ok) return false;
+  const exec = async () => {
+    try { await run('api_excluirFuncionario', f.id); toast(f.nome + ' foi excluído(a).', 'ok'); fecharModal(); carregarEquipe(); recarregarDados(); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  };
+  return btn ? ocupado(btn, exec) : exec();
+}
+
+/** Restaurar uma cópia de segurança sem abrir o Google Drive. */
+async function restaurarCopia() {
+  abrirModal('Restaurar uma cópia', '<div class="carregando"><div class="spin"></div>Procurando cópias…</div>');
+  let l = [];
+  try { l = await run('api_listarCopias'); } catch (e) { fecharModal(); return toast(msgErro(e), 'erro'); }
+  abrirModal('Restaurar uma cópia',
+    '<p class="dica">Escolha a data da cópia que quer trazer de volta. Os aniversariantes, as mensagens e o histórico atuais serão trocados pelos da cópia. <b>Antes disso, o app guarda uma cópia do estado atual</b>, então dá para voltar atrás.</p>' +
+    (l.length ? l.map(c => '<div class="linha"><i class="fa-solid fa-box-archive" style="color:var(--azul2)"></i><div class="info"><b>' + esc(c.quando || c.nome) + '</b><small>' + esc(c.nome) + '</small></div>' +
+      '<button class="btn btn-sec btn-peq" data-rest="' + esc(c.id) + '"><i class="fa-solid fa-clock-rotate-left"></i> Restaurar</button></div>').join('')
+      : '<div class="vazio"><i class="fa-solid fa-box-open"></i>Ainda não há cópias. Use <b>Fazer cópia agora</b>.</div>'));
+  document.querySelectorAll('[data-rest]').forEach(b => b.onclick = async () => {
+    const c = l.find(x => x.id === b.dataset.rest);
+    if (!await confirmar('Restaurar a cópia de ' + (c.quando || c.nome) + '?', 'Os aniversariantes, mensagens e histórico de agora serão SUBSTITUÍDOS pelos desta cópia. O app guarda antes uma cópia do estado atual.', 'Restaurar', true)) return;
+    ocupado(b, async () => {
+      try { const r = await run('api_restaurarCopia', c.id); fecharModal(); toast(r.resumo || 'Cópia restaurada.', 'ok'); recarregarDados(); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  });
 }
 
 async function alternarAtivo(id, ativo, sw) {
@@ -1053,7 +1111,7 @@ function editarFuncionario(f, aposSalvar) {
   const novo = !f;
   f = f || { ativo: true };
   let foto = { foto: null, mini: null, remover: false };
-  abrirModal(novo ? 'Novo colaborador' : 'Alterar dados',
+  abrirModal(novo ? 'Novo aniversariante' : 'Alterar cadastro',
     (novo ? '<p class="dica">Preencha o que tiver agora. Só <b>nome</b> e <b>data de nascimento</b> são obrigatórios; o resto você completa depois.</p>' : '') +
     formColaborador(f) +
     '<div style="display:flex;gap:8px;margin-top:16px">' +
@@ -1078,14 +1136,8 @@ function editarFuncionario(f, aposSalvar) {
       } catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
-  if (!novo) $('#fExcluir').onclick = async e => {
-    const ok = await confirmar('Excluir ' + f.nome + '?', 'O cadastro será apagado de vez. Se a pessoa só saiu da empresa, prefira DESATIVAR (o histórico continua).', 'Excluir de vez', true);
-    if (!ok) return;
-    ocupado(e.currentTarget, async () => {
-      try { await run('api_excluirFuncionario', f.id); toast(f.nome + ' foi excluído(a).', 'ok'); fecharModal(); carregarEquipe(); recarregarDados(); }
-      catch (er) { toast(msgErro(er), 'erro'); }
-    });
-  };
+  if (!novo) $('#fExcluir').onclick = () => excluirFuncionario(f, $('#fExcluir'));
+
 }
 
 /** Assistente: passa por cada cadastro incompleto, um de cada vez. */
@@ -1212,7 +1264,7 @@ function irParaAjustes(aba) {
 }
 
 async function carregarAjustes() {
-  dica('#dicaAjustes', 'ajustes2', 'Configurações (somente administradores). Escolha uma <b>aba</b> abaixo: Empresa, Cartão, <b>Usuários</b>, Mensagens, Envio automático ou WhatsApp. Depois de alterar, clique em <b>Salvar ajustes</b>.');
+  dica('#dicaAjustes', 'ajustes2', 'Configurações (somente administradores). Escolha uma <b>aba</b> abaixo: Empresa, Cartão, <b>Usuários</b>, Mensagens' + (typeof SERV !== 'undefined' ? '' : ', Envio automático') + ' ou WhatsApp. Depois de alterar, clique em <b>Salvar ajustes</b>.');
   const box = $('#ajustes');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
   try { AJ = await run('api_getAjustes'); renderAjustes(); }
@@ -1242,12 +1294,11 @@ function renderAjustes() {
     blocoLogo('aLogo', AJ.logo) +
     camposEmpresa(v).replace(/data-e=/g, 'data-k=') +
     '<h4 class="sec"><i class="fa-solid fa-shield-heart"></i> Onde ficam os dados e cópias de segurança</h4>' +
-    '<p class="dica">Todos os dados (planilha, fotos, cartões e modelos) ficam no Google Drive da conta <b>' + esc(AJ.contaDados || '') + '</b>. ' +
+    '<p class="dica">Todos os dados ficam guardados no Google Drive da conta <b>' + esc(AJ.contaDados || '') + '</b>, numa pasta do app. <b>Não é preciso mexer nela</b>: cadastre, altere e restaure tudo por aqui. ' +
     'Uma cópia da planilha é feita sozinha <b>uma vez por semana</b> na pasta "Cópias de segurança" (ficam as 12 mais recentes).' +
     (AJ.backupUltimo ? '<br>Última cópia: <b>' + esc(AJ.backupUltimo) + '</b>.' : '') + '</p>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-sec btn-peq" id="btnBackup"><i class="fa-solid fa-floppy-disk"></i> Fazer cópia agora</button>' +
-    (AJ.pastaUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.pastaUrl) + '" target="_blank"><i class="fa-brands fa-google-drive"></i> Pasta do sistema</a>' : '') +
-    (AJ.backupsUrl ? '<a class="btn btn-sec btn-peq" href="' + esc(AJ.backupsUrl) + '" target="_blank"><i class="fa-solid fa-box-archive"></i> Ver cópias</a>' : '') + '</div>' +
+    '<button type="button" class="btn btn-sec btn-peq" id="btnRestaurar"><i class="fa-solid fa-clock-rotate-left"></i> Restaurar uma cópia</button></div>' +
     '</div>' +
 
     // Cartão
@@ -1294,10 +1345,10 @@ function renderAjustes() {
     '<button class="btn btn-sec btn-peq" id="btnTeste"><i class="fa-solid fa-vial"></i> Enviar teste</button></div>' +
     '<div id="listaGrupos"></div><p class="dica">Salve os ajustes antes de listar grupos ou testar. Para apagar um token, digite "-" e salve.</p></div>' +
 
-    '<p class="dica" style="text-align:center"><a href="' + esc(AJ.planilhaUrl) + '" target="_blank">Abrir a planilha</a> (cadastro em massa e histórico completo)</p>' +
     '<button class="btn btn-prim" id="btnSalvarAj" style="width:100%;padding:14px;margin-bottom:20px;position:sticky;bottom:78px"><i class="fa-solid fa-floppy-disk"></i> Salvar ajustes</button>';
 
   document.querySelectorAll('.abas-aj [data-ir]').forEach(b => b.onclick = () => abrirAbaAjustes(b.dataset.ir));
+  $('#btnRestaurar').onclick = () => restaurarCopia();
   $('#btnBackup').onclick = e => ocupado(e.currentTarget, async () => {
     try { const r = await run('api_backupAgora'); toast('Cópia de segurança criada: ' + r.nome, 'ok'); }
     catch (er) { toast(msgErro(er), 'erro'); }
@@ -1379,7 +1430,13 @@ function renderAjustes() {
 function msgItem(tipo, txt) {
   return '<div class="msg-item"><textarea data-tipo="' + tipo + '">' + esc(txt) + '</textarea><button class="btn btn-perigo btn-peq" data-rem title="Remover"><i class="fa-solid fa-xmark"></i></button></div>';
 }
-function ligarRemover() { document.querySelectorAll('[data-rem]').forEach(b => b.onclick = () => b.closest('.msg-item').remove()); }
+function ligarRemover() {
+  document.querySelectorAll('.msg-item [data-rem]').forEach(b => b.onclick = async () => {
+    const item = b.closest('.msg-item');
+    if (item.querySelector('textarea').value.trim() && !await confirmar('Apagar esta mensagem?', 'O modelo de mensagem será apagado quando você salvar as mensagens.', 'Apagar', true)) return;
+    item.remove();
+  });
+}
 
 async function salvarAjustes(silencioso) {
   const v = {};
