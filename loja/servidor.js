@@ -344,7 +344,7 @@ async function fazerBackupAsync_(forcar, preservarId) {
 }
 
 /* ---------------- Cartão (desenhado no navegador: cartao-canvas.js) ---------------- */
-async function gerarCartaoAsync_(f, cfg) {
+async function gerarCartaoAsync_(f, cfg, quando) {
   const sexo = sexoDe_(f), num = modeloDe_(f, cfg);
   const p = paleta_(cfg, sexo);
   const titulo = cfg.CARTAO_TITULO || 'Feliz Aniversário!';
@@ -353,7 +353,7 @@ async function gerarCartaoAsync_(f, cfg) {
     intensidade: intensidadeFundo_(cfg), titulo: titulo,
     saudacao: preencher_(cfg['SAUDACAO_' + sexo] || 'Parabéns, {primeiro_nome}!', f, cfg),
     frase: cfg.FRASE_CARTAO || '', empresa: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '',
-    data: (cfg.EMPRESA_CIDADE ? cfg.EMPRESA_CIDADE + ', ' : '') + dataExtenso_(),
+    data: (cfg.EMPRESA_CIDADE ? cfg.EMPRESA_CIDADE + ', ' : '') + (quando ? quando.getDate() + ' de ' + MESES[quando.getMonth()] + ' de ' + quando.getFullYear() : dataExtenso_()),
     nome: nomeCartao_(f), cargo: f.cargo || f.setor || '',
     foto: await baixarDataUrl_(f.fotoId), logo: await baixarDataUrl_(cfg.LOGO_ID)
   });
@@ -878,3 +878,126 @@ SERV.importarPlanilha = async function (idOrigem) {
   if (fotosMantidas) resumo.push(fotosMantidas + ' fotos');
   return { resumo: 'Importados: ' + resumo.join(', ') + '.' + (fotosPerdidas ? ' ' + fotosPerdidas + ' foto(s) ficaram no Drive de outra conta: reenvie em Equipe → "Selecionar fotos".' : '') + ' A equipe (usuários) desta empresa foi mantida.' };
 };
+
+/* ==========================================================================
+ *  STORIES AUTOMÁTICOS – conversa com o robô do desenvolvedor (Apps Script)
+ *  O app prepara os cartões dos próximos 45 dias e manda para o robô, que
+ *  publica no horário: story no Instagram e status no WhatsApp da empresa.
+ * ========================================================================== */
+const ROBO_DIAS = 45;
+let SINC_ROBO = null, SINC_ROBO_TIMER = null;
+
+function ymdLocal_(d) { return d.getFullYear() + '-' + pad_(d.getMonth() + 1) + '-' + pad_(d.getDate()); }
+async function sha256Hex_(txt) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+  return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function credenciaisWa_(cfg) {
+  return { provedor: cfg.API_PROVEDOR || '', url: cfg.API_URL || '', instancia: cfg.API_INSTANCIA || '', token: cfg.API_TOKEN || '', clientToken: cfg.API_CLIENT_TOKEN || '' };
+}
+function fusoHorario_() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Porto_Velho'; } catch (e) { return 'America/Porto_Velho'; } }
+
+async function roboChamar_(acao, dados) {
+  if (!CFG_LOJA.ROBO_URL) throw new Error('O robô dos stories ainda não foi ativado pelo desenvolvedor do app.');
+  await garantirToken();
+  const corpo = Object.assign({ acao: acao, token: G.token }, (EMP && EMP.id) ? { empresaId: EMP.id } : {}, dados || {});
+  let r;
+  try { r = await fetch(CFG_LOJA.ROBO_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) }); }
+  catch (e) { throw new Error('Não foi possível falar com o robô dos stories. Confira a internet e tente de novo.'); }
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error('O robô dos stories respondeu de um jeito inesperado (' + r.status + '). Tente de novo em instantes.'); }
+  if (!j.ok) throw new Error(j.erro === 'SESSAO_GOOGLE' ? 'SESSAO_GOOGLE' : j.erro || 'Erro no robô dos stories.');
+  return j.r;
+}
+
+/** Prepara os cartões dos próximos dias e manda ao robô só o que mudou. */
+async function roboSincronizar_(forcar) {
+  if (!CFG_LOJA.ROBO_URL || !EMP || !EMP.id) return null;
+  const cfg = await getConfigAsync_();
+  if (cfg.STORIES_AUTO !== 'SIM') return null;
+  const chave = 'aniv_robo_sinc_' + EMP.id;
+  if (!forcar) { try { const u = Number(localStorage.getItem(chave) || 0); if (Date.now() - u < 6 * 3600000) return null; } catch (e) { } }
+  if (SINC_ROBO) return SINC_ROBO;
+  SINC_ROBO = (async () => {
+    const [funcs, modelos] = await Promise.all([lerFuncionariosAsync_(), lerMensagensAsync_()]);
+    const hoje0 = new Date(); hoje0.setHours(12, 0, 0, 0);
+    const itens = [], cartoes = {};
+    for (const f of funcs.filter(x => x.ativo)) {
+      const dias = diasAte_(f);
+      if (dias == null || dias < 0 || dias > ROBO_DIAS) continue;
+      const quando = new Date(hoje0); quando.setDate(quando.getDate() + dias);
+      const c = await gerarCartaoAsync_(f, cfg, quando);
+      const hash = (await sha256Hex_(c.dataUrl)).slice(0, 24), data = ymdLocal_(quando);
+      itens.push({ data: data, pessoaId: f.id, nome: f.nome, hash: hash, legenda: montarMensagem_(f, 'GRUPO', cfg, modelos) });
+      cartoes[EMP.id + '|' + data + '|' + f.id] = { dataUrl: c.dataUrl, hash: hash };
+    }
+    const fim = new Date(hoje0); fim.setDate(fim.getDate() + ROBO_DIAS);
+    const r = await roboChamar_('sincronizar', { itens: itens, preparadoAte: ymdLocal_(fim), nome: cfg.INSTITUICAO || '' });
+    for (const ch of (r.enviar || [])) {
+      const c = cartoes[ch]; if (!c) continue;
+      const [, data, pid] = ch.split('|');
+      await roboChamar_('enviarCartao', { data: data, pessoaId: pid, hash: c.hash, jpeg: c.dataUrl });
+    }
+    try { localStorage.setItem(chave, String(Date.now())); } catch (e) { }
+    return { cartoes: itens.length, enviados: (r.enviar || []).length, removidos: r.removidos || 0 };
+  })().finally(() => { SINC_ROBO = null; });
+  return SINC_ROBO;
+}
+/** Depois de mudar cadastros, fotos, mensagens ou cores: prepara de novo (em segundo plano). */
+function roboSincronizarDepois_() {
+  clearTimeout(SINC_ROBO_TIMER);
+  SINC_ROBO_TIMER = setTimeout(() => { roboSincronizar_(true).catch(e => console.warn('robô:', e.message)); }, 6000);
+}
+
+SERV.api_roboStatus = async function () {
+  exigir_();
+  const cfg = await getConfigAsync_();
+  const base = { semRobo: !CFG_LOJA.ROBO_URL, waApp: !!cfg.API_PROVEDOR && cfg.API_PROVEDOR !== 'NENHUM', waProvedor: cfg.API_PROVEDOR || '' };
+  if (base.semRobo) return base;
+  return Object.assign(base, await roboChamar_('status', { nome: cfg.INSTITUICAO || '' }));
+};
+SERV.api_roboSalvar = async function (t, d) {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  d = d || {};
+  const dados = { ativo: !!d.ativo, hora: d.hora, tz: fusoHorario_(), igAtivo: !!d.igAtivo, waAtivo: !!d.waAtivo, avisarEmail: G.email, nome: cfg.INSTITUICAO || '' };
+  if (d.igContaId) dados.igContaId = d.igContaId;
+  dados.wa = d.waAtivo ? credenciaisWa_(cfg) : { provedor: '' };   // a chave do WhatsApp só vai para o robô se for usada
+  const st = await roboChamar_('salvar', { dados: dados });
+  await setConfigs_({ STORIES_AUTO: d.ativo ? 'SIM' : 'NAO' });
+  if (d.ativo) await roboSincronizar_(true);
+  return Object.assign({ waApp: !!cfg.API_PROVEDOR && cfg.API_PROVEDOR !== 'NENHUM', waProvedor: cfg.API_PROVEDOR || '' }, await roboChamar_('status', { nome: cfg.INSTITUICAO || '' }), { salvo: true, st: st.ativo });
+};
+SERV.api_roboConectarIG = async function () { exigir_(true); return roboChamar_('conectarInstagram', { nome: (await getConfigAsync_()).INSTITUICAO || '' }); };
+SERV.api_roboDesconectarIG = async function () { exigir_(true); return roboChamar_('desconectarInstagram'); };
+SERV.api_roboTestar = async function () { exigir_(true); return roboChamar_('testar'); };
+SERV.api_roboPublicarHoje = async function () { exigir_(true); await roboSincronizar_(true); return roboChamar_('publicarHoje'); };
+SERV.api_roboSincronizar = async function () { exigir_(); return roboSincronizar_(true); };
+
+// Mudanças que alteram os cartões: prepara de novo depois (se os stories automáticos estiverem ligados)
+['api_salvarFuncionario', 'api_excluirFuncionario', 'api_alternarAtivo', 'api_salvarFoto', 'api_definirSexo', 'api_salvarLogo',
+  'api_salvarMensagens', 'api_restaurarCopia'].forEach(n => {
+  const orig = SERV[n]; if (!orig) return;
+  SERV[n] = async function () { const r = await orig.apply(this, arguments); roboSincronizarDepois_(); return r; };
+});
+(function () {
+  const orig = SERV.api_salvarAjustes;
+  SERV.api_salvarAjustes = async function (t, valores) {
+    const r = await orig.apply(this, arguments);
+    roboSincronizarDepois_();
+    // mudou a API do WhatsApp? atualiza a cópia que o robô usa
+    if (CFG_LOJA.ROBO_URL && Object.keys(valores || {}).some(k => /^API_/.test(k))) {
+      (async () => {
+        const cfg = await getConfigAsync_();
+        if (cfg.STORIES_AUTO !== 'SIM') return;
+        const st = await roboChamar_('status');
+        if (st.wa && st.wa.ativo) await roboChamar_('salvar', { dados: { wa: credenciaisWa_(cfg) } });
+      })().catch(e => console.warn('robô:', e.message));
+    }
+    return r;
+  };
+})();
+(function () {
+  const orig = SERV.importarPlanilha;
+  if (orig) SERV.importarPlanilha = async function () { const r = await orig.apply(this, arguments); roboSincronizarDepois_(); return r; };
+})();

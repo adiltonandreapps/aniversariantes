@@ -347,6 +347,8 @@ async function entrou() {
   aplicarMarca(ESTADO.empresa);
   LS.gravar('marca', ESTADO.empresa);
   await iniciar();
+  // stories automáticos: prepara os cartões dos próximos dias em segundo plano
+  setTimeout(() => { roboSincronizar_(false).catch(e => console.warn('robô:', e.message)); }, 5000);
 }
 
 
@@ -802,3 +804,206 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
 }
 boot();
+
+/* ==========================================================================
+ *  AJUSTES › REDES SOCIAIS (perfis da empresa + stories automáticos)
+ * ========================================================================== */
+const renderAjustesSemRedes = renderAjustes;
+renderAjustes = function () {
+  renderAjustesSemRedes();
+  const abas = document.querySelector('#ajustes .abas-aj'), salvar = $('#btnSalvarAj');
+  if (!abas || !salvar || document.querySelector('#ajustes [data-aba=redes]')) return;
+  abas.insertAdjacentHTML('beforeend', '<button type="button" role="tab" data-ir="redes"><i class="fa-solid fa-share-nodes"></i><span>Redes sociais</span></button>');
+  abas.querySelector('[data-ir=redes]').onclick = () => { abrirAbaAjustes('redes'); carregarRobo(); };
+  salvar.insertAdjacentHTML('beforebegin',
+    '<div class="painel" data-aba="redes" hidden><h3><i class="fa-solid fa-share-nodes"></i> Redes sociais da empresa</h3>' +
+    '<p class="dica">Cadastre os perfis oficiais da empresa. O <b>Instagram</b> e o <b>WhatsApp</b> podem receber os <b>stories de aniversário automaticamente</b> (logo abaixo). Depois de alterar os perfis, toque em <b>Salvar ajustes</b>.</p>' +
+    '<div class="redes-campos"></div>' +
+    '<div class="grade2"><div>' + campo('EMPRESA_FACEBOOK', '<i class="fa-brands fa-facebook" style="color:#1877F2"></i> Facebook (página)', { ph: 'facebook.com/suaempresa' }) + '</div>' +
+    '<div>' + campo('EMPRESA_WHATSAPP', '<i class="fa-brands fa-whatsapp" style="color:#25D366"></i> WhatsApp da empresa', { ph: '(69) 99999-9999', tipo: 'tel' }) + '</div></div>' +
+    '<div class="grade2"><div>' + campo('EMPRESA_TIKTOK', '<i class="fa-brands fa-tiktok"></i> TikTok', { ph: '@suaempresa' }) + '</div><div></div></div>' +
+    '<p class="campo-dica"><i class="fa-brands fa-tiktok"></i> O TikTok não permite publicar stories por aplicativos; o perfil fica só no cadastro.</p></div>' +
+    '<div class="painel" data-aba="redes" hidden><h3><i class="fa-solid fa-robot"></i> Stories automáticos</h3><div id="roboBox"></div></div>');
+  // Site e Instagram saem da aba Empresa e vêm para cá (um campo só para cada)
+  const insta = document.querySelector('#ajustes [data-aba=empresa] [data-k=EMPRESA_INSTAGRAM]');
+  const grade = insta && insta.closest('.grade2');
+  if (grade) {
+    const lab = grade.querySelector('[data-k=EMPRESA_INSTAGRAM]').previousElementSibling;
+    if (lab) lab.innerHTML = '<i class="fa-brands fa-instagram" style="color:#C13584"></i> Instagram';
+    const labSite = grade.querySelector('[data-k=EMPRESA_SITE]'); if (labSite && labSite.previousElementSibling) labSite.previousElementSibling.innerHTML = '<i class="fa-solid fa-globe"></i> Site';
+    document.querySelector('#ajustes .redes-campos').appendChild(grade);
+  }
+  if (ABA_AJ_ATUAL === 'redes') { abrirAbaAjustes('redes'); carregarRobo(); }
+};
+
+let ROBO_ST = null, ROBO_VIGIA = null;
+function roboDataTxt_(ymd, hoje) {
+  if (ymd === hoje) return 'Hoje';
+  const d = new Date(ymd + 'T12:00:00'), h = new Date(hoje + 'T12:00:00');
+  const dif = Math.round((d - h) / 86400000);
+  if (dif === 1) return 'Amanhã';
+  if (dif === -1) return 'Ontem';
+  return ymd.slice(8, 10) + '/' + ymd.slice(5, 7);
+}
+function roboChip_(s, rede, st, x) {
+  const ic = rede === 'ig' ? 'fa-brands fa-instagram' : 'fa-brands fa-whatsapp';
+  if (/^OK/.test(s || '')) return '<span class="chip ok"><i class="' + ic + '"></i> publicado ' + esc((s.match(/\d{2}:\d{2}/) || [''])[0]) + '</span>';
+  if (/^ERRO/.test(s || '')) return '<button type="button" class="chip erro" data-motivo="' + esc(s.replace(/^ERRO\s*/, '')) + '" title="Toque para ver o motivo"><i class="' + ic + '"></i> erro <i class="fa-solid fa-circle-info"></i></button>';
+  if (!x.cartao) return '<span class="chip"><i class="' + ic + '"></i> preparando</span>';
+  return '<span class="chip"><i class="' + ic + '"></i> às ' + esc(st.hora) + 'h</span>';
+}
+
+async function carregarRobo(st) {
+  const box = $('#roboBox'); if (!box) return;
+  clearInterval(ROBO_VIGIA);
+  if (!st) {
+    box.innerHTML = '<div class="carregando"><div class="spin"></div>Conferindo o robô dos stories…</div>';
+    try { st = await SERV.api_roboStatus(); }
+    catch (e) {
+      box.innerHTML = '<div class="aviso-linha" style="display:block"><i class="fa-solid fa-triangle-exclamation"></i> ' + esc(msgErro(e)) + '<br><button class="btn btn-sec btn-peq" id="roboTentar" style="margin-top:8px"><i class="fa-solid fa-rotate"></i> Tentar de novo</button></div>';
+      $('#roboTentar').onclick = () => carregarRobo(); return;
+    }
+  }
+  ROBO_ST = st;
+  if (st.semRobo) {
+    box.innerHTML = '<p class="dica"><i class="fa-solid fa-hourglass-half"></i> Os stories automáticos ainda não foram ativados pelo desenvolvedor do app. Enquanto isso, use os botões de envio da tela <b>Hoje</b>.</p>';
+    return;
+  }
+  const horas = []; for (let h = 5; h <= 22; h++) horas.push(h);
+  const ig = st.ig || {}, wa = st.wa || {};
+  const contas = (ig.contas || []);
+  const fila = (st.fila || []).filter(x => x.data >= st.hoje).slice(0, 15);
+  box.innerHTML =
+    '<div class="robo-liga"><label class="sw"><input type="checkbox" id="roboAtivo"' + (st.ativo ? ' checked' : '') + '><span></span></label>' +
+    '<div><b>Publicar os stories de aniversário sozinho</b><br><small class="sub">' + (st.ativo ? 'Ligado: o robô publica todo dia, no horário abaixo.' : 'Desligado.') + '</small></div></div>' +
+    '<label>Horário da publicação</label><select id="roboHora">' + horas.map(h => '<option value="' + h + '"' + (h === Number(st.hora) ? ' selected' : '') + '>às ' + h + 'h</option>').join('') + '</select>' +
+    '<div class="campo-dica">Todo dia, nesse horário, o robô publica o cartão de cada aniversariante do dia.</div>' +
+
+    '<div class="robo-rede"><div class="robo-rede-cab"><i class="fa-brands fa-instagram" style="color:#C13584"></i> <b>Instagram</b> <small class="sub">story</small>' +
+    (ig.conectado ? '<span class="chip ok" style="margin-left:auto"><i class="fa-solid fa-link"></i> conectado</span>' : '<span class="chip" style="margin-left:auto">não conectado</span>') + '</div>' +
+    (ig.conectado
+      ? (contas.length > 1 ? '<label>Conta que recebe os stories</label><select id="roboConta">' + contas.map(c => '<option value="' + esc(c.id) + '"' + (c.id === ig.contaId ? ' selected' : '') + '>@' + esc(c.username) + '</option>').join('') + '</select>'
+        : '<p style="margin:6px 0"><b>@' + esc(ig.usuario) + '</b></p>') +
+      '<div class="switch-linha"><span>Publicar story no Instagram</span><label class="sw"><input type="checkbox" id="roboIgAtivo"' + (ig.ativo ? ' checked' : '') + '><span></span></label></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sec btn-peq" id="roboIG"><i class="fa-solid fa-rotate"></i> Trocar conta / reconectar</button>' +
+      '<button class="btn btn-perigo btn-peq" id="roboIGsair"><i class="fa-solid fa-link-slash"></i> Desconectar</button></div>'
+      : (st.metaOk
+        ? '<button class="btn btn-prim" id="roboIG" style="width:100%"><i class="fa-brands fa-instagram"></i> Conectar o Instagram da empresa</button>' +
+          '<p class="campo-dica">Abre o login da Meta (Facebook/Instagram). Você escolhe a conta da empresa e autoriza; não digita senha aqui.</p>'
+        : '<p class="dica">A conexão com o Instagram está sendo liberada pelo desenvolvedor do app. Em breve aparece aqui o botão <b>Conectar Instagram</b>.</p>')) +
+    (ig.erro ? '<div class="aviso-linha" style="display:block"><i class="fa-solid fa-triangle-exclamation"></i> ' + esc(ig.erro) + '</div>' : '') +
+    '<p class="campo-dica">Precisa ser uma conta <b>profissional (comercial)</b> do Instagram, ligada a um portfólio empresarial da Meta.</p></div>' +
+
+    '<div class="robo-rede"><div class="robo-rede-cab"><i class="fa-brands fa-whatsapp" style="color:#25D366"></i> <b>WhatsApp</b> <small class="sub">status</small>' +
+    (st.waApp ? '<span class="chip ok" style="margin-left:auto">API ' + (st.waProvedor === 'ZAPI' ? 'Z-API' : 'Evolution') + '</span>' : '<span class="chip" style="margin-left:auto">sem API</span>') + '</div>' +
+    (st.waApp
+      ? '<div class="switch-linha"><span>Publicar no status do WhatsApp</span><label class="sw"><input type="checkbox" id="roboWaAtivo"' + (wa.ativo ? ' checked' : '') + '><span></span></label></div>' +
+        '<p class="campo-dica">O status aparece para os contatos que têm o número da empresa salvo. Usa a mesma API da aba WhatsApp.</p>'
+      : '<p class="dica">Para publicar no status, primeiro configure a API do WhatsApp na aba <a href="#" id="roboIrWa">WhatsApp</a> e salve.</p>') +
+    (wa.erro && wa.ativo ? '<div class="aviso-linha" style="display:block"><i class="fa-solid fa-triangle-exclamation"></i> Última falha: ' + esc(wa.erro) + '</div>' : '') + '</div>' +
+
+    '<button class="btn btn-prim" id="roboSalvar" style="width:100%;margin-top:6px"><i class="fa-solid fa-floppy-disk"></i> Salvar stories automáticos</button>' +
+    (st.ativo ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-sec btn-peq" id="roboTestar"><i class="fa-solid fa-plug-circle-check"></i> Testar conexões</button>' +
+      '<button class="btn btn-sec btn-peq" id="roboAgora"><i class="fa-solid fa-paper-plane"></i> Publicar os de hoje agora</button>' +
+      '<button class="btn btn-sec btn-peq" id="roboPreparar"><i class="fa-solid fa-wand-magic-sparkles"></i> Preparar cartões agora</button></div>' : '') +
+
+    (st.ativo ? '<h4 class="sec"><i class="fa-solid fa-calendar-check"></i> Próximas publicações</h4>' +
+      (fila.length ? fila.map(x => '<div class="linha robo-item"><div class="info"><b>' + esc(x.nome) + '</b><small>' + roboDataTxt_(x.data, st.hoje) + '</small>' +
+        '<div class="robo-chips">' + (ig.conectado && ig.ativo ? roboChip_(x.ig, 'ig', st, x) : '') + (wa.ativo ? roboChip_(x.wa, 'wa', st, x) : '') + '</div></div></div>').join('')
+        : '<div class="vazio" style="padding:14px"><i class="fa-regular fa-calendar"></i>Nenhum aniversário nos próximos 45 dias.</div>') +
+      '<p class="dica"><i class="fa-solid fa-circle-info"></i> Os cartões dos próximos 45 dias são preparados sozinhos sempre que alguém da equipe abre o app' +
+      (st.preparadoAte ? ' (preparados até ' + esc(st.preparadoAte.split('-').reverse().join('/')) + ')' : '') + '. Se ninguém abrir o app por muito tempo, o robô avisa por e-mail.</p>' : '') +
+    '<p class="dica"><i class="fa-solid fa-lock"></i> Para publicar sozinho, o robô do desenvolvedor do app guarda o acesso ao Instagram e à API do WhatsApp desta empresa. Ao desligar ou desconectar, esse acesso é apagado do robô.</p>';
+
+  if ($('#roboIrWa')) $('#roboIrWa').onclick = e => { e.preventDefault(); abrirAbaAjustes('whatsapp'); };
+  box.querySelectorAll('[data-motivo]').forEach(b => b.onclick = () => abrirModal('Por que não publicou?', '<p>' + esc(b.dataset.motivo) + '</p><p class="dica">O robô tenta de novo nas próximas horas (até 3 vezes). Se o problema for o acesso, use <b>Trocar conta / reconectar</b> ou confira a API na aba WhatsApp.</p>'));
+  $('#roboSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    const d = { ativo: $('#roboAtivo').checked, hora: $('#roboHora').value, igAtivo: $('#roboIgAtivo') ? $('#roboIgAtivo').checked : true, waAtivo: $('#roboWaAtivo') ? $('#roboWaAtivo').checked : false, igContaId: $('#roboConta') ? $('#roboConta').value : '' };
+    if (!d.ativo && st.ativo && !await confirmar('Desligar os stories automáticos?', 'O robô para de publicar e apaga a chave do WhatsApp desta empresa. O Instagram continua conectado (use Desconectar para apagar também).', 'Desligar', true)) return;
+    if (d.ativo && !ig.conectado && !d.waAtivo) toast('Ligado, mas ainda falta conectar o Instagram ou ligar o WhatsApp.', 'aviso');
+    try {
+      const r = await SERV.api_roboSalvar(TOKEN, d);
+      toast(d.ativo ? 'Stories automáticos ligados ✅ Os cartões dos próximos dias já foram preparados.' : 'Stories automáticos desligados.', 'ok');
+      carregarRobo(r);
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  if ($('#roboIG')) $('#roboIG').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      const r = await SERV.api_roboConectarIG();
+      const jan = window.open(r.url, '_blank');
+      if (!jan) { location.href = r.url; return; }
+      toast('Conclua o login da Meta na janela que abriu. Esta tela atualiza sozinha.', 'ok');
+      let n = 0;
+      ROBO_VIGIA = setInterval(async () => {
+        if (++n > 60 || !$('#roboBox')) return clearInterval(ROBO_VIGIA);
+        try { const s2 = await SERV.api_roboStatus(); if (s2.ig && s2.ig.conectado && (!ig.conectado || s2.ig.usuario !== ig.usuario || ig.erro)) { clearInterval(ROBO_VIGIA); toast('Instagram conectado: @' + s2.ig.usuario + ' ✅', 'ok'); carregarRobo(s2); } } catch (er) { }
+      }, 4000);
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  if ($('#roboIGsair')) $('#roboIGsair').onclick = async () => {
+    if (!await confirmar('Desconectar o Instagram?', 'O robô deixa de publicar stories em @' + ig.usuario + ' e o acesso é apagado. Você pode conectar de novo depois.', 'Desconectar', true)) return;
+    try { const r = await SERV.api_roboDesconectarIG(); toast('Instagram desconectado.', 'ok'); carregarRobo(Object.assign({}, st, r)); } catch (er) { toast(msgErro(er), 'erro'); }
+  };
+  if ($('#roboTestar')) $('#roboTestar').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      const r = await SERV.api_roboTestar();
+      const lin = (n, v) => '<p><b>' + n + ':</b> ' + (/^OK/.test(v) ? '✅ ' : /^ERRO/.test(v) ? '⚠️ ' : '➖ ') + esc(v.replace(/^(OK|ERRO):?\s*/, '')) + '</p>';
+      abrirModal('Teste das conexões', lin('Instagram', r.instagram) + lin('WhatsApp', r.whatsapp) + '<p class="dica">O teste só confere o acesso; nada é publicado.</p>');
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  if ($('#roboAgora')) $('#roboAgora').onclick = async e => {
+    const btn = e.currentTarget;
+    if (!await confirmar('Publicar agora os stories de hoje?', 'O robô publica agora os cartões dos aniversariantes de hoje que ainda não foram publicados (sem esperar o horário).', 'Publicar agora', false)) return;
+    ocupado(btn, async () => {
+      try { const r = await SERV.api_roboPublicarHoje(); toast(r.publicados ? r.publicados + ' publicação(ões) feita(s) ✅' : 'Nada novo para publicar hoje.', 'ok'); carregarRobo(Object.assign({ waApp: st.waApp, waProvedor: st.waProvedor }, r)); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+  if ($('#roboPreparar')) $('#roboPreparar').onclick = e => ocupado(e.currentTarget, async () => {
+    try { const r = await SERV.api_roboSincronizar(); toast('Cartões preparados: ' + ((r && r.cartoes) || 0) + ' (enviados ' + ((r && r.enviados) || 0) + ' novos).', 'ok'); carregarRobo(); }
+    catch (er) { toast(msgErro(er), 'erro'); }
+  });
+}
+
+/* ---------------- Painel do desenvolvedor › Robô dos stories ---------------- */
+async function painelRoboDev() {
+  const alvo = $('#tela-dev'); if (!alvo || $('#devRobo')) return;
+  alvo.insertAdjacentHTML('beforeend', '<div class="painel" id="devRobo"><h3><i class="fa-solid fa-robot"></i> Robô dos stories</h3><div id="devRoboBox"><div class="carregando"><div class="spin"></div>Conferindo o robô…</div></div></div>');
+  const box = $('#devRoboBox');
+  if (!CFG_LOJA.ROBO_URL) {
+    box.innerHTML = '<p class="dica">O robô ainda não foi publicado. No PowerShell, rode <code>.\\publicar.ps1 -Robo</code> e siga o <a href="manual/desenvolvedor.html#robo" target="_blank">guia do desenvolvedor</a>.</p>';
+    return;
+  }
+  let r;
+  try { r = await roboChamar_('devStatus'); }
+  catch (e) {
+    box.innerHTML = '<div class="aviso-linha" style="display:block"><i class="fa-solid fa-triangle-exclamation"></i> ' + esc(msgErro(e)) +
+      (/instalar/.test(e.message) ? '<br>Abra o robô no editor do Apps Script e rode a função <b>instalar</b> uma vez.' : '') + '</div>';
+    return;
+  }
+  box.innerHTML =
+    '<p>' + (r.gatilho ? '<span class="chip ok"><i class="fa-solid fa-clock"></i> rodando de hora em hora</span>' : '<span class="chip erro">gatilho não instalado: rode "instalar"</span>') + ' ' +
+    (r.metaOk ? '<span class="chip ok"><i class="fa-brands fa-meta"></i> app da Meta configurado</span>' : '<span class="chip erro">falta configurar o app da Meta</span>') + ' <span class="chip">versão ' + esc(r.versao) + '</span></p>' +
+    '<label>Endereço do robô (cole no app da Meta em "URIs de redirecionamento")</label>' +
+    '<div style="display:flex;gap:6px"><input readonly id="devRoboUrl" value="' + esc(r.redirect) + '"><button class="btn btn-sec btn-peq" id="devRoboCopiar"><i class="fa-solid fa-copy"></i></button></div>' +
+    '<div class="grade2"><div><label>ID do app da Meta</label><input id="devMetaApp" value="' + esc(r.appId || '') + '" placeholder="Ex.: 1234567890123456"></div>' +
+    '<div><label>ID da configuração (config_id)</label><input id="devMetaConfig" value="' + esc(r.configId || '') + '" placeholder="Ex.: 987654321098765"></div></div>' +
+    '<label>Chave secreta do app (App Secret)</label><input id="devMetaSecret" type="password" placeholder="' + (r.temSecret ? '(guardada no robô — deixe em branco para manter)' : 'cole aqui a chave secreta') + '">' +
+    '<p class="campo-dica">A chave secreta fica só no robô (Propriedades do script) e nunca volta para o navegador nem vai para o GitHub.</p>' +
+    '<button class="btn btn-prim" id="devMetaSalvar"><i class="fa-solid fa-floppy-disk"></i> Salvar dados da Meta</button>' +
+    '<h4 class="sec">Empresas com stories automáticos (' + r.empresas.length + ')</h4>' +
+    (r.empresas.length ? r.empresas.map(e => '<div class="linha"><div class="info"><b>' + esc(e.nome) + '</b><small>' + esc(e.dono || '') + ' · às ' + esc(e.hora) + 'h' +
+      (e.instagram ? ' · ' + esc(e.instagram) : '') + (e.whatsapp ? ' · WhatsApp' : '') + (e.preparadoAte ? ' · cartões até ' + esc(e.preparadoAte.split('-').reverse().join('/')) : '') + '</small>' +
+      (e.erro ? '<small style="color:#C0392B">⚠ ' + esc(e.erro) + '</small>' : '') + '</div><span class="chip ' + (e.ativo ? 'ok' : '') + '">' + (e.ativo ? 'ligado' : 'desligado') + '</span></div>').join('')
+      : '<p class="sub">Nenhuma empresa ligou os stories automáticos ainda.</p>');
+  $('#devRoboCopiar').onclick = () => { $('#devRoboUrl').select(); try { navigator.clipboard.writeText(r.redirect); } catch (e) { document.execCommand('copy'); } toast('Endereço copiado.', 'ok'); };
+  $('#devMetaSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      await roboChamar_('devConfigurar', { dados: { appId: $('#devMetaApp').value, configId: $('#devMetaConfig').value, secret: $('#devMetaSecret').value } });
+      toast('Dados da Meta salvos no robô ✅', 'ok');
+      $('#devRobo').remove(); painelRoboDev();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+}
+const painelDevSemRobo = painelDev;
+painelDev = async function () { await painelDevSemRobo.apply(this, arguments); if (ehDesenvolvedor_(G.email)) painelRoboDev(); };

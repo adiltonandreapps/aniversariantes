@@ -1,6 +1,8 @@
 .clasp.json
 .deploy-id
 .publicar.json
+robo/.instalado
+robo/.claspignore
 backups/
 *.zip
 *.xlsx

@@ -30,7 +30,7 @@ const CAB_USR = ['Usuario', 'Nome', 'Perfil', 'Ativo', 'Hash', 'Salt', 'CriadoEm
 const SENSIVEIS = ['API_TOKEN', 'API_CLIENT_TOKEN'];
 const CHAVES_EMPRESA = ['INSTITUICAO', 'EMPRESA_CNPJ', 'EMPRESA_ENDERECO', 'EMPRESA_CIDADE', 'EMPRESA_TELEFONE',
   'EMPRESA_EMAIL', 'EMPRESA_SITE', 'EMPRESA_INSTAGRAM', 'COR_PRIMARIA', 'COR_DESTAQUE'];
-const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BACKUP_ULTIMO', 'PASTA_BACKUPS_ID', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO'];
+const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BACKUP_ULTIMO', 'PASTA_BACKUPS_ID', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO', 'STORIES_AUTO'];
 const SESSAO_SEG = 21600; // 6 horas (máximo do CacheService)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -44,6 +44,10 @@ const CONFIG_PADRAO = [
   ['EMPRESA_EMAIL', '', 'E-mail'],
   ['EMPRESA_SITE', '', 'Site'],
   ['EMPRESA_INSTAGRAM', '', 'Instagram da empresa'],
+  ['EMPRESA_FACEBOOK', '', 'Facebook da empresa (link da página)'],
+  ['EMPRESA_WHATSAPP', '', 'WhatsApp da empresa'],
+  ['EMPRESA_TIKTOK', '', 'TikTok da empresa'],
+  ['STORIES_AUTO', 'NAO', 'Stories automáticos pelo robô (versão online)'],
   ['COR_PRIMARIA', '#0E2A5A', 'Cor principal (fundo do cartão e do app)'],
   ['COR_DESTAQUE', '#F4C542', 'Cor de destaque (títulos e detalhes)'],
   ['FRASE_CARTAO', 'Que seu novo ciclo seja repleto de saúde, paz e muitas conquistas!', 'Frase curta impressa no cartão'],

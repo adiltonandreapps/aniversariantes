@@ -23,3 +23,13 @@
 .aguardando .spin { width: 20px; height: 20px; margin: 0; flex-shrink: 0; }
 .sol-mais summary { font-size: .78rem; color: var(--azul2); font-weight: 600; cursor: pointer; text-align: left; }
 #btnAjuda { white-space: nowrap; }
+
+/* Stories automáticos */
+.robo-liga { display: flex; gap: 12px; align-items: center; background: #F5F8FF; border: 1px solid #DCE6FA; border-radius: 12px; padding: 12px; margin-bottom: 6px; }
+.robo-rede { border: 1px solid #E3E8F0; border-radius: 14px; padding: 12px; margin-top: 12px; }
+.robo-rede-cab { display: flex; align-items: center; gap: 6px; font-size: .95rem; margin-bottom: 6px; }
+.robo-rede-cab .fa-brands { font-size: 1.3rem; }
+.robo-item { align-items: center; }
+.robo-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.robo-chips .chip { font-size: .68rem; white-space: nowrap; }
+.robo-chips button.chip { border: 0; cursor: pointer; font-family: inherit; }

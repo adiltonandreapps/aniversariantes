@@ -12,5 +12,8 @@ window.CONFIG_LOJA = {
   DEV_EMAIL: 'adiltonandreapps@gmail.com',   // conta Google que vê o "Painel do desenvolvedor"
   DEV_WHATSAPP: '5569999772514',                          // para receber pedidos de liberação. Ex.: '5569999999999'
   DEV_CONTATO: 'adiltonandre@gmail.com',     // e-mail para pedidos de liberação
-  LICENCAS_ID: ''                            // ID da planilha "Licenças (público)" (o Painel mostra)
+  LICENCAS_ID: '',                           // ID da planilha "Licenças (público)" (o Painel mostra)
+
+  /* ---- Robô dos stories (publica no Instagram e no WhatsApp no horário) ---- */
+  ROBO_URL: 'https://script.google.com/macros/s/AKfycbzKHhSB7b_DWSOwoFh9mdsq-7PFlJDPrAGE4bpPsK38vRlZLHWgBsVnc0o39wPbeqCKoQ/exec'                               // preenchido sozinho pelo .\publicar.ps1 -Robo
 };

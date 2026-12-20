@@ -1264,7 +1264,7 @@ function irParaAjustes(aba) {
 }
 
 async function carregarAjustes() {
-  dica('#dicaAjustes', 'ajustes2', 'Configurações (somente administradores). Escolha uma <b>aba</b> abaixo: Empresa, Cartão, <b>Usuários</b>, Mensagens' + (typeof SERV !== 'undefined' ? '' : ', Envio automático') + ' ou WhatsApp. Depois de alterar, clique em <b>Salvar ajustes</b>.');
+  dica('#dicaAjustes', 'ajustes2', 'Configurações (somente administradores). Escolha uma <b>aba</b> abaixo: Empresa, Cartão, <b>Usuários</b>, Mensagens' + (typeof SERV !== 'undefined' ? ', WhatsApp ou Redes sociais' : ', Envio automático ou WhatsApp') + '. Depois de alterar, clique em <b>Salvar ajustes</b>.');
   const box = $('#ajustes');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Carregando…</div>';
   try { AJ = await run('api_getAjustes'); renderAjustes(); }

@@ -1,16 +1,39 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Política de privacidade – Aniversariantes</title>
-<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:30px auto;padding:0 18px;line-height:1.6;color:#1B2333}h1{color:#0E2A5A}</style></head>
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:30px auto;padding:0 18px;line-height:1.6;color:#1B2333}h1{color:#0E2A5A}h2{color:#0E2A5A;margin-top:28px}code{background:#EEF2F8;padding:1px 5px;border-radius:4px}</style></head>
 <body>
 <h1>Política de privacidade – Aniversariantes</h1>
-<p><b>Desenvolvedor:</b> Adilton Andre – adiltonandre@gmail.com</p>
+<p><b>Desenvolvedor:</b> Adilton Andre – adiltonandre@gmail.com<br><b>Atualizada em:</b> dezembro de 2026</p>
+
 <h2>Onde ficam os dados</h2>
-<p>Todos os dados cadastrados no app (empresa, colaboradores, datas de nascimento, contatos, fotos, mensagens, histórico e equipe) ficam <b>no Google Drive da própria empresa</b>, numa pasta escolhida por quem cadastrou. O desenvolvedor do app <b>não recebe, não armazena e não tem acesso</b> a esses dados.</p>
+<p>Todos os dados cadastrados no app (empresa, aniversariantes, datas de nascimento, contatos, fotos, mensagens, histórico e equipe) ficam <b>no Google Drive da própria empresa</b>, numa pasta escolhida por quem cadastrou. Fora o que está descrito em "Stories automáticos" e "Liberação de uso", o desenvolvedor do app <b>não recebe, não armazena e não tem acesso</b> a esses dados.</p>
+
 <h2>Acesso ao Google</h2>
-<p>O app usa o login do Google apenas para: identificar a conta (nome e e-mail) e criar, ler e alterar <b>somente os arquivos que o próprio app criou ou que você escolheu</b> (permissão "drive.file"). O app não vê os demais arquivos do seu Drive.</p>
-<h2>Envio de mensagens</h2>
+<p>O app usa o login do Google apenas para identificar a conta (nome e e-mail) e para criar, ler e alterar <b>somente os arquivos que o próprio app criou ou que você escolheu</b> (permissão "drive.file"). O app não vê os demais arquivos do seu Drive.</p>
+
+<h2>Liberação de uso</h2>
+<p>Para controlar quem pode cadastrar empresas, o desenvolvedor guarda numa planilha própria o e-mail, o nome, a empresa, a cidade e o WhatsApp de quem pediu a liberação. Uma lista pública contém apenas códigos (resumos criptográficos) dos e-mails liberados, sem o e-mail em si.</p>
+
+<h2>Envio manual de mensagens</h2>
 <p>As mensagens são enviadas pelo seu WhatsApp, Instagram ou Facebook, ou por uma API de WhatsApp contratada pela própria empresa. As credenciais dessa API ficam na planilha da empresa.</p>
-<h2>Exclusão</h2>
-<p>Para apagar todos os dados, basta excluir a pasta "Aniversariantes – nome da empresa" do Google Drive. Para retirar o acesso do app, acesse myaccount.google.com/permissions.</p>
+
+<h2 id="stories">Stories automáticos (opcional)</h2>
+<p>Se um administrador da empresa ligar os <b>stories automáticos</b> (Ajustes › Redes sociais), um serviço do desenvolvedor (o "robô", que roda no Google Apps Script da conta do desenvolvedor) passa a receber e guardar, <b>somente para publicar os stories de aniversário</b>:</p>
+<ul>
+  <li>as imagens dos cartões de aniversário dos próximos 45 dias (com nome, foto, cargo e data do aniversariante) e o texto da mensagem para o grupo;</li>
+  <li>o acesso à conta do <b>Instagram</b> da empresa, concedido pelo login oficial da Meta (permissões para identificar a conta e publicar conteúdo). O robô não lê mensagens, comentários nem seguidores;</li>
+  <li>as credenciais da <b>API do WhatsApp</b> da empresa (Evolution API ou Z-API), se a empresa ligar a publicação no status;</li>
+  <li>o nome da empresa, o horário escolhido e o e-mail de quem ligou o recurso (para avisos por e-mail).</li>
+</ul>
+<p>No horário escolhido, o robô publica o cartão do dia como story no Instagram e/ou status no WhatsApp da empresa. Para o Instagram baixar a imagem, ela fica acessível por um link público apenas durante a publicação. Os cartões são apagados até 7 dias depois da data do aniversário. Ninguém além do desenvolvedor tem acesso ao robô; os dados não são vendidos nem usados para outra finalidade.</p>
+
+<h2 id="exclusao">Exclusão de dados</h2>
+<ul>
+  <li><b>Dados da empresa:</b> exclua a pasta "Aniversariantes – nome da empresa" do Google Drive.</li>
+  <li><b>Stories automáticos:</b> no app, em Ajustes › Redes sociais, toque em <b>Desconectar</b> (apaga o acesso ao Instagram do robô) e desligue os stories automáticos (apaga a chave do WhatsApp do robô). Os cartões que ainda estiverem no robô são apagados em até 7 dias.</li>
+  <li><b>Pela Meta:</b> você também pode remover o app nas configurações do Instagram ou do Facebook (Apps e sites / Integrações empresariais). O acesso do robô deixa de funcionar na hora.</li>
+  <li><b>Pelo Google:</b> para retirar o acesso do app à sua conta Google, acesse <code>myaccount.google.com/permissions</code>.</li>
+  <li><b>Pedido ao desenvolvedor:</b> para apagar tudo o que o robô e a lista de liberação guardam sobre você ou sua empresa, escreva para <b>adiltonandre@gmail.com</b> com o assunto "Excluir meus dados". O pedido é atendido em até 7 dias.</li>
+</ul>
 </body></html>

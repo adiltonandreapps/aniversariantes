@@ -14,6 +14,8 @@
 #    ... -SoGit          (nao envia para o Apps Script)
 #    ... -Loja           (gera e publica a VERSAO ONLINE no GitHub Pages:
 #                         https://<usuario>.github.io/<repositorio>/ )
+#    ... -Robo           (publica o ROBO DOS STORIES na conta do desenvolvedor,
+#                         grava o endereco dele no site e publica o site)
 #    ... -TrocarConta    (passa a usar outra conta Google / outra planilha;
 #                         a configuracao antiga fica guardada em backups\)
 #
@@ -29,8 +31,10 @@ param(
   [switch]$SoAppsScript,
   [switch]$SoGit,
   [switch]$TrocarConta,
-  [switch]$Loja
+  [switch]$Loja,
+  [switch]$Robo
 )
+if ($Robo) { $Loja = $true }
 if ($Loja -and -not $SoAppsScript) { $SoGit = $true }   # -Loja publica so o site (use sem -Loja para o Apps Script)
 $PADRAO_GOOGLE = "adiltonandreapps@gmail.com"
 $PADRAO_GITHUB = "adiltonandreapps"
@@ -52,6 +56,14 @@ function SalvarSemBOM($caminho, $texto) {
 function EmailDe($texto) {
   $m = [regex]::Match([string]$texto, '[\w.+-]+@[\w-]+(\.[\w-]+)+')
   if ($m.Success) { return $m.Value.ToLower() } else { return "" }
+}
+
+# O clasp 3.2+ recusa o envio ("Content directory is a symlink") quando o caminho
+# digitado difere do caminho real no disco (maiusculas/minusculas, nome curto, atalho).
+# Por isso o script trabalha sempre a partir do caminho real da pasta.
+if (Tem "node") {
+  $real = (node -e "process.stdout.write(require('fs').realpathSync.native(process.argv[1]))" "$PSScriptRoot" 2>$null)
+  if ($real -and ($real -cne (Get-Location).Path)) { Set-Location -LiteralPath $real }
 }
 
 # ------------------------------------------------------------
@@ -92,7 +104,7 @@ Write-Host "  Dados (Google): $($cfg.contaGoogle)" -ForegroundColor Gray
 Write-Host "  Codigo (GitHub): github.com/$($cfg.github)/$($cfg.repo)" -ForegroundColor Gray
 
 # Arquivos que NUNCA vao para o GitHub
-$ignorar = @(".clasp.json", ".deploy-id", ".publicar.json", "backups/", "*.zip", "*.xlsx", "*.xls", "*.csv",
+$ignorar = @(".clasp.json", ".deploy-id", ".publicar.json", "robo/.instalado", "robo/.claspignore", "backups/", "*.zip", "*.xlsx", "*.xls", "*.csv",
              "*.jpg", "*.jpeg", "*.png", "*.heic", "node_modules/", "Thumbs.db", "desktop.ini",
              "!docs/icones/*.png", "!loja/icones/*.png", "!docs/manual/img/*.png", "!loja/manual/img/*.png")
 SalvarSemBOM ".gitignore" (($ignorar -join "`n") + "`n")
@@ -229,6 +241,107 @@ if (-not $SoGit) {
   } else {
     Aviso "Nao consegui encontrar nem criar a implantacao. Me envie um print desta tela."
   }
+}
+
+# ------------------------------------------------------------
+#  2b. ROBO DOS STORIES (Apps Script na conta do DESENVOLVEDOR)
+#      Publica os stories no Instagram e no WhatsApp no horario.
+# ------------------------------------------------------------
+if ($Robo) {
+  Titulo "Robo dos stories (conta do desenvolvedor)"
+  if (-not (Tem "node")) { throw "Node.js nao encontrado. Instale em https://nodejs.org (versao LTS) e rode de novo." }
+  if (-not (Tem "clasp")) { Aviso "Instalando o clasp (ferramenta do Google para Apps Script)..."; npm install -g @google/clasp }
+  $clasprc = Join-Path $env:USERPROFILE ".clasprc.json"
+  if (-not (Test-Path $clasprc)) {
+    Aviso "Primeiro acesso: ative a 'API do Google Apps Script' NA CONTA $PADRAO_GOOGLE em:"
+    Write-Host "      https://script.google.com/home/usersettings"
+    Read-Host "Pressione ENTER depois de ativar"
+    clasp login
+  }
+  $quem = (clasp show-authorized-user 2>&1 | Out-String)
+  if (-not (EmailDe $quem)) { $quem = (clasp login --status 2>&1 | Out-String) }
+  $contaRobo = EmailDe $quem
+  if ($contaRobo -ne $PADRAO_GOOGLE) {
+    Aviso "O clasp esta na conta '$contaRobo'. O robo precisa ficar na conta do desenvolvedor ($PADRAO_GOOGLE)."
+    $resp = Read-Host "Trocar agora para $PADRAO_GOOGLE? (S/N)"
+    if ($resp -match '^[sS]') {
+      clasp logout
+      Write-Host "No navegador, entre com $PADRAO_GOOGLE." -ForegroundColor Yellow
+      clasp login
+      $quem = (clasp show-authorized-user 2>&1 | Out-String)
+      if (-not (EmailDe $quem)) { $quem = (clasp login --status 2>&1 | Out-String) }
+      $contaRobo = EmailDe $quem
+    }
+    if ($contaRobo -ne $PADRAO_GOOGLE) { Erro "Robo cancelado para nao misturar contas. Nada foi alterado."; exit 1 }
+  }
+  Ok "Conta do robo: $contaRobo"
+  if (-not (Test-Path "robo\Robo.gs")) { throw "Pasta robo\ nao encontrada. Extraia o zip completo nesta pasta." }
+
+  $urlRobo = ""; $scriptIdRobo = ""
+  Push-Location robo
+  try {
+    if (-not (Test-Path ".clasp.json")) {
+      # O clasp procura .clasp.json nas pastas acima (e acharia o do app da Camara).
+      # Por isso o projeto do robo e criado numa pasta temporaria, fora do projeto.
+      $tmpRobo = Join-Path ([IO.Path]::GetTempPath()) ("aniv-robo-" + (Get-Date -Format "yyyyMMddHHmmss"))
+      New-Item -ItemType Directory -Force -Path $tmpRobo | Out-Null
+      Push-Location $tmpRobo
+      try { clasp create --type standalone --title "Aniversariantes - Robo dos stories" --rootDir . } finally { Pop-Location }
+      $novo = Join-Path $tmpRobo ".clasp.json"
+      $sidRobo = ""
+      if (Test-Path $novo) { $sidRobo = (Get-Content $novo -Raw | ConvertFrom-Json).scriptId }
+      Remove-Item $tmpRobo -Recurse -Force -ErrorAction SilentlyContinue
+      if (-not $sidRobo) { throw "Nao consegui criar o projeto do robo (clasp create). Me envie um print desta tela." }
+      SalvarSemBOM "robo\.clasp.json" ("{`"scriptId`":`"" + $sidRobo + "`",`"rootDir`":`".`"}")
+      Ok "Projeto do robo criado na conta $contaRobo"
+    }
+    $scriptIdRobo = (Get-Content ".clasp.json" -Raw | ConvertFrom-Json).scriptId
+    SalvarSemBOM "robo\.claspignore" "**/**`n!Robo.gs`n!appsscript.json`n"
+    clasp push --force
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao enviar o robo (clasp push)." }
+    Ok "Codigo do robo enviado"
+
+    $did = ""
+    if (Test-Path ".deploy-id") { $did = (Get-Content ".deploy-id" -Raw).Trim() }
+    if ($did -notmatch '^AKfy[\w-]+$') { $did = "" }
+    if (-not $did) {
+      clasp deploy -d "Robo: $Mensagem"
+      $lista = (clasp deployments 2>&1 | Out-String)
+      $achadas = [regex]::Matches($lista, '-\s+(AKfy[\w-]+)\s+@(\d+)') |
+        ForEach-Object { [pscustomobject]@{ Id = $_.Groups[1].Value; Versao = [int]$_.Groups[2].Value } } |
+        Sort-Object Versao -Descending
+      if ($achadas) { $did = $achadas[0].Id; SalvarSemBOM "robo\.deploy-id" $did }
+    } else {
+      clasp deploy -i $did -d "Robo: $Mensagem"
+      if ($LASTEXITCODE -ne 0) { Remove-Item ".deploy-id" -ErrorAction SilentlyContinue; throw "Nao consegui atualizar o robo. Rode de novo; se repetir, me envie um print." }
+    }
+    if (-not $did) { throw "Nao consegui publicar o robo. Me envie um print desta tela." }
+    $urlRobo = "https://script.google.com/macros/s/$did/exec"
+  } finally { Pop-Location }
+  Ok "Robo publicado: $urlRobo"
+
+  if (Test-Path "docs\config-loja.js") {
+    $c = Get-Content "docs\config-loja.js" -Raw -Encoding UTF8
+    if ($c -match "ROBO_URL:\s*'[^']*'") { $c = $c -replace "ROBO_URL:\s*'[^']*'", "ROBO_URL: '$urlRobo'" }
+    else { $c = $c -replace "(LICENCAS_ID:\s*'[^']*')", ("`$1,`r`n  ROBO_URL: '" + $urlRobo + "'") }
+    SalvarSemBOM "docs\config-loja.js" $c
+    Ok "Endereco do robo gravado em docs\config-loja.js"
+  } else {
+    Aviso "docs\config-loja.js ainda nao existe: rode .\publicar.ps1 -Loja uma vez e depois -Robo de novo."
+  }
+
+  if (-not (Test-Path "robo\.instalado")) {
+    Write-Host ""
+    Write-Host "  FALTA 1 PASSO (so na primeira vez):" -ForegroundColor Yellow
+    Write-Host "  1) Vai abrir o editor do robo. No alto, escolha a funcao 'instalar' e clique em Executar."
+    Write-Host "  2) Autorize com a conta $contaRobo (se aparecer 'App nao verificado': Avancado > Acessar)."
+    Write-Host "  Editor: https://script.google.com/d/$scriptIdRobo/edit"
+    try { Start-Process "https://script.google.com/d/$scriptIdRobo/edit" } catch { }
+    $r = Read-Host "Ja executou 'instalar' e autorizou? (S/N)"
+    if ($r -match '^[sS]') { SalvarSemBOM "robo\.instalado" (Get-Date -Format s); Ok "Robo instalado" }
+    else { Aviso "Sem rodar 'instalar' o robo nao publica. Faca isso quando puder (o link esta acima)." }
+  }
+  Write-Host "  Depois, no app: Painel do desenvolvedor > Robo dos stories > cole os dados do app da Meta." -ForegroundColor Cyan
 }
 
 # ------------------------------------------------------------

@@ -72,6 +72,71 @@
       </div>
     </div>
   </section>
+
+  <section class="passo" id="robo">
+    <h2><span class="num"><i class="fa-solid fa-robot"></i></span> Robô dos stories: publicar (uma vez)</h2>
+    <p>O robô é um Apps Script <b>na sua conta</b> (adiltonandreapps@gmail.com). Ele publica de hora em hora os stories das empresas que ligaram o recurso. É gratuito.</p>
+    <ol class="acoes">
+      <li>No PowerShell, na pasta <code>C:\Aniversariantes</code>, rode:<br><code>Get-ChildItem -Recurse | Unblock-File</code><br><code>.\publicar.ps1 -Robo</code></li>
+      <li>O script cria o projeto do robô, envia o código e publica. O <b>endereço do robô</b> é gravado sozinho no <code>docs\config-loja.js</code>, e o site é publicado em seguida.</li>
+      <li>Na primeira vez, o script abre o <b>editor do robô</b>. No alto, escolha a função <b>instalar</b> e clique em <b>Executar</b>. Autorize com a sua conta; se aparecer "App não verificado", clique em <i>Avançado › Acessar</i>.</li>
+      <li>No app, abra o painel (escudinho) e desça até <b>Robô dos stories</b>. Deve aparecer <span class="btn-ex verde">rodando de hora em hora</span>.</li>
+    </ol>
+    <div class="caixa dica"><i class="fa-solid fa-rotate"></i><div>Para atualizar o robô depois (código novo), rode de novo <code>.\publicar.ps1 -Robo</code>. O endereço continua o mesmo.</div></div>
+  </section>
+
+  <section class="passo" id="meta">
+    <h2><span class="num"><i class="fa-brands fa-meta"></i></span> Criar o app na Meta (para o Instagram)</h2>
+    <p>Para as empresas conectarem o Instagram, o robô precisa de um app seu na Meta. Os apps novos da Meta usam o <b>login unificado ("Unified login")</b>. Os nomes dos menus podem mudar um pouco; procure pelos termos entre aspas.</p>
+    <h3>1. Portfólio empresarial</h3>
+    <ol class="acoes">
+      <li>Entre em <b>business.facebook.com</b> com o seu Facebook e crie um <b>portfólio empresarial</b> (ex.: "Adilton Andre Apps"), se ainda não tiver.</li>
+    </ol>
+    <h3>2. Criar o app</h3>
+    <ol class="acoes">
+      <li>Entre em <b>developers.facebook.com</b> › <b>Meus apps</b> › <b>Criar app</b>.</li>
+      <li>Nome: <b>Aniversariantes</b>. E-mail de contato: o seu.</li>
+      <li>Caso de uso: <b>"Gerenciar mensagens e conteúdo no Instagram"</b> ("Manage messaging &amp; content on Instagram").</li>
+      <li>Vincule o app ao seu <b>portfólio empresarial</b>. Sem isso, a opção de login unificado não aparece.</li>
+    </ol>
+    <h3>3. Configurar o login unificado</h3>
+    <ol class="acoes">
+      <li>No painel do app: <b>Casos de uso</b> › <b>Manage messaging &amp; content on Instagram</b> › <b>Personalizar</b> › <b>"API setup with Unified login"</b>.</li>
+      <li>Em <b>Configure your app</b>, clique em <b>Create new configuration</b>.</li>
+      <li>Em <b>Edit permissions</b>, deixe <b>instagram_basic</b> e <b>instagram_content_publish</b> (a Meta inclui <i>instagram_manage_messages</i> como obrigatória; o robô não usa). Desmarque o que for opcional, como anúncios e comentários.</li>
+      <li>Se houver a opção de <b>validade do token</b>, escolha <b>"Nunca expira"</b>. Se escolher outra, o robô avisa a empresa por e-mail antes de vencer.</li>
+      <li>Clique em <b>Use this configuration</b>. Em <b>Redirect URL</b>, cole o <b>endereço do robô</b> (copie no painel do app, em Robô dos stories) e salve.</li>
+      <li>Copie o <b>ID da configuração</b> (config_id). Ele aparece na configuração e dentro do "Login URL", depois de <code>config_id=</code>.</li>
+      <li>Se a Meta pedir <b>Webhooks</b>, use o mesmo endereço do robô como <i>Callback URL</i> e <code>aniversariantes</code> como <i>Verify token</i>. O robô responde à verificação.</li>
+    </ol>
+    <h3>4. Colar os dados no robô</h3>
+    <div class="par">
+      <div>
+        <ol class="acoes">
+          <li>No painel do app da Meta: <b>Configurações do app</b> › <b>Básico</b>. Copie o <b>ID do app</b> e a <b>Chave secreta do app</b> (clique em "Mostrar").</li>
+          <li>Em <b>Configurações do app › Básico</b>, preencha também a <b>URL da Política de Privacidade</b> (<code>https://adiltonandreapps.github.io/aniversariantes/privacidade.html</code>) e as <b>instruções de exclusão de dados</b> (<code>…/privacidade.html#exclusao</code>).</li>
+          <li>No app Aniversariantes: painel › <b>Robô dos stories</b>. Cole o <b>ID do app</b>, o <b>ID da configuração</b> e a <b>chave secreta</b>, e toque em <b>Salvar dados da Meta</b>.</li>
+          <li>Deve aparecer <span class="btn-ex verde">app da Meta configurado</span>. A chave secreta fica só no robô e nunca vai para o GitHub.</li>
+        </ol>
+      </div>
+      <figure class="tela recorte"><img src="img/st-dev-robo.png" alt="Robô dos stories no painel do desenvolvedor"><figcaption>Painel › Robô dos stories</figcaption></figure>
+    </div>
+    <h3>5. Testar com uma conta (antes da aprovação)</h3>
+    <ol class="acoes">
+      <li>Enquanto o app não for aprovado, só funcionam contas com função no app. Em <b>API setup with Unified login</b> › <b>Generate access tokens</b>, adicione a conta do Instagram como <b>Instagram Tester</b>.</li>
+      <li>Aceite o convite no Instagram <b>pelo navegador</b>: <i>Configurações › Permissões do site › Apps e sites › Convites de testador</i>.</li>
+      <li>No app Aniversariantes, numa empresa de teste: <i>Ajustes › Redes sociais › Conectar o Instagram da empresa</i>, ligue os stories e toque em <b>Publicar os de hoje agora</b> (com um aniversariante de hoje). Confira o story no Instagram.</li>
+    </ol>
+    <h3>6. Pedir a aprovação (Análise do app)</h3>
+    <ol class="acoes">
+      <li>Faça a <b>verificação da empresa</b> no portfólio empresarial (documento/CNPJ ou MEI).</li>
+      <li>Em <b>Análise do app</b> › <b>Permissões e recursos</b>, peça <b>Acesso avançado</b> para <b>instagram_basic</b> e <b>instagram_content_publish</b>.</li>
+      <li>Para cada permissão, explique o uso e envie um <b>vídeo curto</b> da tela: conectar o Instagram no app, ligar os stories e o story publicado. Texto sugerido:<br>
+        <i>"Aniversariantes is a birthday app for companies' HR teams. The company connects its own Instagram professional account. We use instagram_basic to show which account is connected and instagram_content_publish to publish, at the time chosen by the company, a story with the birthday card of each employee whose birthday is that day. We do not read messages, comments or followers."</i></li>
+      <li>Depois de aprovado, mude o app para o modo <b>Ativo (Live)</b>. A partir daí, qualquer empresa liberada conecta o Instagram sozinha.</li>
+    </ol>
+    <div class="caixa atencao"><i class="fa-solid fa-triangle-exclamation"></i><div>A análise da Meta costuma levar alguns dias e pode pedir ajustes. Enquanto isso, o <b>status do WhatsApp</b> automático já funciona para todos, porque não depende da Meta.</div></div>
+  </section>
 </main>
 <footer class="rodape"><div class="dentro">Aniversariantes · Guia do desenvolvedor</div></footer>
 </body>

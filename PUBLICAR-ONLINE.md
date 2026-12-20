@@ -97,6 +97,22 @@ Em 1 a 2 minutos o app fica no ar em **https://adiltonandreapps.github.io/aniver
 
 > A proteção vale para o seu link oficial. Como o app roda no navegador, alguém com conhecimento técnico poderia copiar o código e publicar por conta própria, mas precisaria criar o próprio projeto no Google Cloud, sem usar o seu.
 
+## Robô dos stories (Instagram e WhatsApp no horário)
+As empresas podem ligar, em *Ajustes › Redes sociais*, a publicação automática do cartão de cada aniversariante, no **story do Instagram** e no **status do WhatsApp**, no horário que escolherem. Quem publica é o **robô**: um Apps Script grátis na **sua** conta (adiltonandreapps@gmail.com), que roda de hora em hora.
+
+**Como funciona:** quando alguém da equipe abre o app, ele prepara os cartões dos próximos 45 dias e manda ao robô só o que mudou. No horário, o robô publica. Se ninguém abrir o app por muito tempo, ou se o acesso ao Instagram expirar, o robô avisa a empresa por e-mail.
+
+**Publicar o robô (uma vez):**
+1. `.\publicar.ps1 -Robo`: cria o projeto do robô, publica e grava o `ROBO_URL` no `docs\config-loja.js`. Também publica o site.
+2. No editor do robô (o script abre), execute a função **instalar** e autorize.
+3. Crie o app na Meta e cole os dados no painel do desenvolvedor (*Robô dos stories*). O passo a passo completo, com o pedido de aprovação, está no guia do desenvolvedor: `<seu link>/manual/desenvolvedor.html#meta`.
+
+**Pontos importantes:**
+- **Instagram**: a empresa precisa de uma conta **profissional (comercial)** ligada a um **portfólio empresarial da Meta**. Até a Meta aprovar o seu app (Acesso avançado para `instagram_basic` e `instagram_content_publish`), só funcionam contas cadastradas como *Instagram Tester*.
+- **WhatsApp**: usa a API da própria empresa (Evolution API ou Z-API). A Evolution marca a função de status como "em revisão"; se uma versão dela falhar, o robô mostra o erro e tenta de novo até 3 vezes.
+- **TikTok e Facebook**: não permitem publicar stories por aplicativos; esses perfis ficam só no cadastro.
+- **Privacidade**: com o recurso ligado, o robô guarda os cartões (até 7 dias depois da data), o acesso ao Instagram e a chave da API do WhatsApp da empresa. A política de privacidade (`privacidade.html`) explica isso e tem a parte de exclusão (`privacidade.html#exclusao`), que a Meta exige.
+
 ## A planilha do cliente fica protegida
 O cliente não precisa (nem deve) abrir a planilha: o app não mostra links para ela nem para a pasta, e tudo (incluir, editar, excluir, fazer e restaurar cópias) é feito pelo app. Ao criar ou abrir uma empresa, o app:
 - coloca em todas as abas uma **proteção com aviso**: quem tentar editar direto no Google Planilhas recebe um alerta para usar o app;
