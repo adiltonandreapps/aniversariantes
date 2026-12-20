@@ -1,0 +1,17 @@
+.clasp.json
+.deploy-id
+.publicar.json
+backups/
+*.zip
+*.xlsx
+*.xls
+*.csv
+*.jpg
+*.jpeg
+*.png
+*.heic
+node_modules/
+Thumbs.db
+desktop.ini
+!docs/icones/*.png
+!loja/icones/*.png

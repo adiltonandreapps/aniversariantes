@@ -1,0 +1,679 @@
+/* ==========================================================================
+ *  Aniversariantes – versão online: telas de entrada e adaptações.
+ *  Carregado DEPOIS do Script.html (que é o mesmo da versão Apps Script).
+ *  Aqui substituímos só o que muda: login (Google + PIN), cadastro da
+ *  empresa com escolha da pasta, equipe por e-mail e o "google.script.run".
+ * ========================================================================== */
+
+const CFG_LOJA = window.CONFIG_LOJA || {};
+const ESCOPOS = 'https://www.googleapis.com/auth/drive.file openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
+const LS = {
+  ler(k) { try { return JSON.parse(localStorage.getItem('aniv_' + k) || 'null'); } catch (e) { return null; } },
+  gravar(k, v) { try { localStorage.setItem('aniv_' + k, JSON.stringify(v)); } catch (e) { } },
+  apagar(k) { try { localStorage.removeItem('aniv_' + k); } catch (e) { } }
+};
+
+/* ---------------- google.script.run → funções do navegador (servidor.js) ---------------- */
+function instalarPonte() {
+  window.google = window.google || {};
+  const criar = () => {
+    let ok = () => { }, falha = () => { };
+    const p = new Proxy({}, {
+      get(_, k) {
+        if (k === 'withSuccessHandler') return f => { ok = f; return p; };
+        if (k === 'withFailureHandler') return f => { falha = f; return p; };
+        return (...args) => {
+          const fn = SERV[k];
+          if (!fn) { falha(new Error('Função não disponível na versão online.')); return; }
+          Promise.resolve().then(() => fn(...args)).then(ok, e => {
+            if (String(e && e.message).includes('SESSAO_GOOGLE')) avisarReconectar();
+            falha(e);
+          });
+        };
+      }
+    });
+    return p;
+  };
+  Object.defineProperty(window.google, 'script', { configurable: true, value: { get run() { return criar(); } } });
+}
+
+/* ---------------- Google: login (token) e seletor de arquivos ---------------- */
+let clienteToken = null, aoReceberToken = null;
+function carregarScript(src) {
+  return new Promise((ok, falha) => {
+    if (document.querySelector('script[src="' + src + '"]')) return ok();
+    const s = document.createElement('script'); s.src = src; s.async = true; s.onload = ok;
+    s.onerror = () => falha(new Error('Não foi possível carregar ' + src + '. Verifique a internet.'));
+    document.head.appendChild(s);
+  });
+}
+async function iniciarGoogle() {
+  await carregarScript('https://accounts.google.com/gsi/client');
+  clienteToken = google.accounts.oauth2.initTokenClient({
+    client_id: CFG_LOJA.CLIENT_ID, scope: ESCOPOS,
+    callback: r => aoReceberToken && aoReceberToken(r),
+    error_callback: e => aoReceberToken && aoReceberToken({ error: (e && e.type) || 'erro' })
+  });
+  instalarPonte();
+}
+function pedirToken(prompt, dica) {
+  return new Promise((ok, falha) => {
+    aoReceberToken = r => {
+      aoReceberToken = null;
+      if (r.error) return falha(new Error(r.error === 'popup_closed' ? 'A janela do Google foi fechada antes de terminar.' :
+        r.error === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Permita pop-ups para este site.' : 'Não foi possível entrar com o Google (' + r.error + ').'));
+      G.token = r.access_token; G.exp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+      LS.gravar('token', { t: G.token, exp: G.exp });
+      ok();
+    };
+    const opt = { prompt: prompt };
+    if (dica) opt.login_hint = dica;
+    clienteToken.requestAccessToken(opt);
+  });
+}
+function tokenValido() {
+  const t = LS.ler('token');
+  if (t && t.t && t.exp > Date.now() + 60000) { G.token = t.t; G.exp = t.exp; return true; }
+  return false;
+}
+async function garantirToken() {
+  if (tokenValido()) return;
+  const conta = LS.ler('conta');
+  await pedirToken('', conta && conta.email);
+}
+function avisarReconectar() {
+  toast('Sua conexão com o Google expirou. Nada foi perdido.', 'aviso', {
+    rotulo: 'Reconectar', fn: async () => {
+      try { await pedirToken('', G.email); toast('Reconectado! Repita a última ação.', 'ok'); } catch (e) { toast(msgErro(e), 'erro'); }
+    }
+  });
+}
+
+async function escolherNoDrive(tipo) {
+  if (!CFG_LOJA.API_KEY) throw new Error('Seletor de arquivos não configurado (API_KEY em config-loja.js).');
+  await garantirToken();
+  await carregarScript('https://apis.google.com/js/api.js');
+  await new Promise(ok => gapi.load('picker', ok));
+  return new Promise(ok => {
+    const P = google.picker;
+    let views;
+    if (tipo === 'pasta') {
+      views = [new P.DocsView(P.ViewId.FOLDERS).setSelectFolderEnabled(true).setIncludeFolders(true).setMimeTypes('application/vnd.google-apps.folder').setParent('root'),
+        new P.DocsView(P.ViewId.FOLDERS).setSelectFolderEnabled(true).setIncludeFolders(true).setMimeTypes('application/vnd.google-apps.folder').setOwnedByMe(false)];
+    } else {
+      views = [new P.DocsView(P.ViewId.SPREADSHEETS).setOwnedByMe(false), new P.DocsView(P.ViewId.SPREADSHEETS).setOwnedByMe(true)];
+    }
+    let b = new P.PickerBuilder().setOAuthToken(G.token).setDeveloperKey(CFG_LOJA.API_KEY).setLocale('pt-BR')
+      .setTitle(tipo === 'pasta' ? 'Escolha a pasta onde os dados vão ficar' : 'Escolha a planilha "Aniversariantes – …"')
+      .setCallback(d => {
+        if (d.action === P.Action.PICKED) ok(d.docs[0]);
+        else if (d.action === P.Action.CANCEL) ok(null);
+      });
+    if (CFG_LOJA.APP_ID) b = b.setAppId(CFG_LOJA.APP_ID);
+    views.forEach(v => { b = b.addView(v); });
+    b.build().setVisible(true);
+  });
+}
+
+/* ---------------- Telas de entrada (usam a seção #tela-login) ---------------- */
+function telaEntrada(html) {
+  mostrarTela('login');
+  if (/Carregando/.test($('#nomeEmpresa').textContent)) $('#nomeEmpresa').textContent = 'Mensagens de aniversário para a sua equipe';
+  $('#seloAuto').hidden = true; $('#dataHoje').textContent = '';
+  // #loginEmpresa e #logoLogin são usados pelo Script.html (aplicarMarca): ficam escondidos aqui
+  $('#tela-login').innerHTML = '<div class="cartao-login">' + html + '</div>' +
+    '<span id="loginEmpresa" hidden></span><img id="logoLogin" alt="" hidden>';
+}
+function marcaLogin() {
+  const m = LS.ler('marca') || (ESTADO && ESTADO.empresa) || {};
+  return (m.logo ? '<img src="' + m.logo + '" alt="">' : '<i class="fa-solid fa-cake-candles fa-2x" style="color:var(--ouro)"></i>');
+}
+
+function telaInicio(aviso) {
+  telaEntrada(
+    '<i class="fa-solid fa-cake-candles fa-3x" style="color:var(--ouro)"></i>' +
+    '<h2>Aniversariantes</h2>' +
+    '<p class="sub">Mensagens e cartões de aniversário para a sua equipe, com a foto de cada pessoa.</p>' +
+    '<button class="btn btn-prim" id="btnGoogle" style="padding:13px"><i class="fa-brands fa-google"></i> Entrar com Google</button>' +
+    '<p class="sub" style="font-size:.74rem;text-align:left;line-height:1.5"><i class="fa-solid fa-lock"></i> Os dados da sua empresa ficam <b>no seu Google Drive</b>, numa pasta que você escolhe. O app só acessa os arquivos que ele mesmo cria ou que você escolher.</p>');
+  if (aviso) toast(aviso, 'aviso');
+  $('#btnGoogle').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      await pedirToken('select_account');
+      const c = await contaGoogle_();
+      LS.gravar('conta', { email: c.email, nome: c.nome });
+      await telaEmpresas();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+}
+
+async function telaEmpresas(forcarLista) {
+  const conta = LS.ler('conta');
+  telaEntrada('<div class="carregando"><div class="spin"></div>Procurando suas empresas…</div>');
+  let lista = [];
+  try { lista = await listarEmpresas_(); } catch (e) { if (String(e.message).includes('SESSAO_GOOGLE')) return telaInicio('Entre com o Google novamente.'); toast(msgErro(e), 'erro'); }
+  let lic = { ok: false, motivo: 'NAO_LIBERADO' };
+  try { lic = await situacaoLicenca_(conta.email, true); } catch (e) { toast(msgErro(e), 'erro'); }
+  const dev = ehDesenvolvedor_(conta.email);
+  const salva = LS.ler('emp');
+  if (!forcarLista && salva && salva.id) return abrirEmpresa(salva.id);
+  if (!forcarLista && lista.length === 1 && !dev) return abrirEmpresa(lista[0].id);
+  if (!lista.length && !lic.ok) return telaSolicitar(lic);
+  const minhas = lista.filter(e => String(e.dono).toLowerCase() === conta.email).length;
+  const podeCriar = lic.ok && minhas < (lic.limite || 1);
+  telaEntrada(
+    '<h2>Olá, ' + esc((conta && conta.nome || '').split(' ')[0]) + '!</h2>' +
+    '<p class="sub">' + esc(conta && conta.email) + '</p>' +
+    (lista.length ? '<label style="text-align:left">Suas empresas</label>' + lista.map(e =>
+      '<button class="linha" data-emp="' + esc(e.id) + '" style="width:100%;text-align:left"><i class="fa-solid fa-building"></i><div class="info"><b>' + esc(e.nome) + '</b><small>' + esc(e.dono) + '</small></div><i class="fa-solid fa-chevron-right"></i></button>').join('') : '') +
+    (dev ? '<button class="btn btn-prim" id="btnDev" style="background:#3B2A6B"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</button>' : '') +
+    (podeCriar ? '<button class="btn btn-prim" id="btnNovaEmp"><i class="fa-solid fa-plus"></i> Cadastrar ' + (lista.length ? 'outra' : 'a minha') + ' empresa</button>'
+      : lic.ok ? '<p class="sub" style="font-size:.75rem">Sua liberação permite até ' + lic.limite + ' empresa(s). Para cadastrar outra, fale com o desenvolvedor.</p>'
+      : '<button class="btn btn-sec" id="btnPedir"><i class="fa-solid fa-user-lock"></i> Solicitar liberação para cadastrar empresa</button>') +
+    '<button class="btn btn-sec" id="btnEntrarEmp"><i class="fa-solid fa-user-group"></i> Entrar numa empresa que compartilharam comigo</button>' +
+    '<p class="sub" style="font-size:.72rem;text-align:left">Foi convidado(a) pela sua empresa? Use o segundo botão e escolha a planilha <b>"Aniversariantes – nome da empresa"</b> que foi compartilhada com você.</p>' +
+    '<button class="btn btn-sec btn-peq" id="btnOutraConta"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>');
+  document.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => abrirEmpresa(b.dataset.emp));
+  if ($('#btnNovaEmp')) $('#btnNovaEmp').onclick = () => mostrarSetup();
+  if ($('#btnPedir')) $('#btnPedir').onclick = () => telaSolicitar(lic);
+  if ($('#btnDev')) $('#btnDev').onclick = () => painelDev();
+  $('#btnEntrarEmp').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      const doc = await escolherNoDrive('planilha');
+      if (doc) await abrirEmpresa(doc.id);
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  $('#btnOutraConta').onclick = trocarContaGoogle;
+}
+
+function trocarContaGoogle() {
+  try { if (G.token) google.accounts.oauth2.revoke(G.token, () => { }); } catch (e) { }
+  ['token', 'conta', 'emp', 'marca'].forEach(k => LS.apagar(k));
+  G.token = ''; G.exp = 0; SESSAO.ok = false;
+  telaInicio();
+}
+
+async function abrirEmpresa(id) {
+  telaEntrada('<div class="carregando"><div class="spin"></div>Abrindo a empresa…</div>');
+  try {
+    await garantirToken();
+    if (!G.email) await contaGoogle_();
+    const r = await abrirEmpresa_(id);
+    LS.gravar('emp', { id: id, nome: r.cfg.INSTITUICAO });
+    const marca = { nome: r.cfg.INSTITUICAO, corPrimaria: r.cfg.COR_PRIMARIA, corDestaque: r.cfg.COR_DESTAQUE, cidade: r.cfg.EMPRESA_CIDADE, logo: await baixarDataUrl_(r.cfg.LOGO_ID) };
+    LS.gravar('marca', marca); ESTADO = { empresa: marca }; aplicarMarca(marca);
+    if (!r.usuario) {
+      LS.apagar('emp');
+      telaEntrada(marcaLogin() + '<h2>Sem acesso</h2><p class="sub">A conta <b>' + esc(G.email) + '</b> não está na equipe de <b>' + esc(r.cfg.INSTITUICAO) + '</b>.<br><br>Peça ao administrador para incluir o seu e-mail em Ajustes → Usuários.</p>' +
+        '<button class="btn btn-sec" id="btnVoltar">Voltar</button>');
+      $('#btnVoltar').onclick = () => telaEmpresas(true);
+      return;
+    }
+    if (!r.usuario.ativo) { toast('Seu acesso a esta empresa está bloqueado. Fale com o administrador.', 'erro'); LS.apagar('emp'); return telaEmpresas(true); }
+    if (!r.usuario.hash) return telaCriarPin();
+    LS.gravar('pin_' + G.email + '_' + id, { hash: r.usuario.hash, salt: r.usuario.salt });
+    telaPin();
+  } catch (e) {
+    if (String(e.message).includes('SESSAO_GOOGLE')) return telaInicio('Entre com o Google novamente.');
+    if (String(e.message).startsWith('EMPRESA_SUSPENSA')) return telaSuspensa(e.message.split('|')[1]);
+    LS.apagar('emp');
+    toast(msgErro(e), 'erro');
+    telaEmpresas(true);
+  }
+}
+
+function campoPin(id, ph) {
+  return '<input type="password" id="' + id + '" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="' + ph + '" style="text-align:center;font-size:1.4rem;letter-spacing:8px">';
+}
+
+function telaPin(aviso) {
+  const conta = LS.ler('conta') || {}, emp = LS.ler('emp') || {};
+  if (!conta.email || !emp.id) return telaInicio();
+  const m = LS.ler('marca'); if (m) aplicarMarca(m);
+  telaEntrada(marcaLogin() +
+    '<h2>' + esc(emp.nome || 'Aniversariantes') + '</h2>' +
+    '<p class="sub">' + esc(conta.nome || '') + '<br><small>' + esc(conta.email) + '</small></p>' +
+    campoPin('pinEntrar', 'PIN') +
+    '<button class="btn btn-prim" id="btnPin"><i class="fa-solid fa-unlock"></i> Entrar</button>' +
+    '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+    '<button class="btn btn-sec btn-peq" id="btnEsqueci">Esqueci o PIN</button>' +
+    '<button class="btn btn-sec btn-peq" id="btnTrocarEmp">Trocar de empresa / conta</button></div>');
+  if (aviso) toast(aviso);
+  setTimeout(() => $('#pinEntrar') && $('#pinEntrar').focus(), 60);
+  const entrar = async () => {
+    const pin = $('#pinEntrar').value.trim();
+    if (!/^\d{4,8}$/.test(pin)) return toast('Digite o seu PIN (de 4 a 8 números).', 'aviso');
+    const cache = LS.ler('pin_' + conta.email + '_' + emp.id);
+    if (cache && cache.hash && (await hashPin_(pin, cache.salt)) !== cache.hash) { $('#pinEntrar').value = ''; return toast('PIN incorreto.', 'erro'); }
+    await ocupado($('#btnPin'), async () => {
+      try {
+        await garantirToken();
+        if (!G.email) await contaGoogle_();
+        await abrirEmpresa_(emp.id);
+        const r = await entrarComPin_(pin);
+        LS.gravar('pin_' + conta.email + '_' + emp.id, { hash: r.hash, salt: r.salt });
+        await entrou();
+      } catch (e) {
+        const m = msgErro(e);
+        if (m.includes('SEM_PIN')) return telaCriarPin('O administrador pediu um PIN novo. Crie o seu.');
+        if (m.startsWith('EMPRESA_SUSPENSA')) return telaSuspensa(m.split('|')[1]);
+        if (m.includes('SESSAO_GOOGLE')) return toast('Não consegui falar com o Google. Tente de novo.', 'erro');
+        toast(m, 'erro');
+      }
+    });
+  };
+  $('#btnPin').onclick = entrar;
+  $('#pinEntrar').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
+  $('#btnTrocarEmp').onclick = () => { LS.apagar('emp'); SESSAO.ok = false; ocupado($('#btnTrocarEmp'), async () => { try { await garantirToken(); await telaEmpresas(true); } catch (e) { telaInicio(); } }); };
+  $('#btnEsqueci').onclick = async () => {
+    if (!await confirmar('Esqueceu o PIN?', 'Para criar um PIN novo, confirme que é você entrando de novo com a conta Google ' + conta.email + '.', 'Confirmar com o Google')) return;
+    try {
+      await pedirToken('select_account', conta.email);
+      const c = await contaGoogle_();
+      if (c.email !== conta.email) { toast('Você entrou com outra conta (' + c.email + '). Use ' + conta.email + '.', 'erro'); return; }
+      await abrirEmpresa_(emp.id);
+      telaCriarPin();
+    } catch (e) { toast(msgErro(e), 'erro'); }
+  };
+}
+
+function telaCriarPin(aviso) {
+  const emp = LS.ler('emp') || {};
+  telaEntrada(marcaLogin() +
+    '<h2>Crie o seu PIN</h2>' +
+    '<p class="sub">Você vai usar este PIN para abrir o app de ' + esc(emp.nome || 'sua empresa') + ' neste e em outros aparelhos. Use de 4 a 8 números.</p>' +
+    campoPin('pin1', 'Novo PIN') + campoPin('pin2', 'Repita o PIN') +
+    '<button class="btn btn-prim" id="btnCriarPin"><i class="fa-solid fa-check"></i> Salvar PIN e entrar</button>');
+  if (aviso) toast(aviso, 'aviso');
+  $('#btnCriarPin').onclick = e => {
+    const a = $('#pin1').value.trim(), b = $('#pin2').value.trim();
+    if (!/^\d{4,8}$/.test(a)) return toast('O PIN deve ter de 4 a 8 números.', 'aviso');
+    if (a !== b) return toast('Os PINs não conferem.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try {
+        const r = await criarPinPrimeiroAcesso_(a);
+        LS.gravar('pin_' + G.email + '_' + emp.id, { hash: r.hash, salt: r.salt });
+        toast('PIN criado! Bem-vindo(a).', 'ok');
+        await entrou();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+
+async function entrou() {
+  TOKEN = 'online';
+  ESTADO = await SERV.api_estado();
+  aplicarMarca(ESTADO.empresa);
+  LS.gravar('marca', ESTADO.empresa);
+  await iniciar();
+}
+
+
+/* ==========================================================================
+ *  LIBERAÇÃO PELO DESENVOLVEDOR
+ * ========================================================================== */
+const TEXTO_MOTIVO = {
+  NAO_LIBERADO: 'Para usar o Aniversariantes, a sua conta precisa ser liberada pelo desenvolvedor.',
+  BLOQUEADO: 'O acesso desta conta foi suspenso pelo desenvolvedor.',
+  VENCIDO: 'A liberação desta conta venceu.',
+  SEM_CONFIG: 'O app ainda está sendo configurado pelo desenvolvedor.'
+};
+
+function telaSolicitar(lic) {
+  const conta = LS.ler('conta') || {};
+  const c = CFG_LOJA;
+  telaEntrada('<i class="fa-solid fa-user-lock fa-2x" style="color:var(--azul2)"></i>' +
+    '<h2>Solicitar liberação</h2>' +
+    '<p class="sub">' + esc(TEXTO_MOTIVO[lic.motivo] || TEXTO_MOTIVO.NAO_LIBERADO) + (lic.validade ? ' (validade: ' + esc(lic.validade.split('-').reverse().join('/')) + ')' : '') + '</p>' +
+    '<p class="sub" style="font-size:.78rem">Conta: <b>' + esc(conta.email || G.email) + '</b></p>' +
+    '<input id="solNome" placeholder="Seu nome" value="' + esc(conta.nome || '') + '">' +
+    '<input id="solEmpresa" placeholder="Nome da empresa / instituição">' +
+    '<input id="solCidade" placeholder="Cidade – UF">' +
+    '<input id="solFone" inputmode="tel" placeholder="Seu WhatsApp (opcional)">' +
+    (c.DEV_WHATSAPP ? '<button class="btn btn-whats" id="solWhats"><i class="fa-brands fa-whatsapp"></i> Pedir liberação pelo WhatsApp</button>' : '') +
+    (c.DEV_CONTATO ? '<button class="btn btn-sec" id="solEmail"><i class="fa-solid fa-envelope"></i> Pedir liberação por e-mail</button>' : '') +
+    '<button class="btn btn-prim" id="solVerificar"><i class="fa-solid fa-rotate"></i> Já fui liberado(a): verificar</button>' +
+    '<p class="sub" style="font-size:.72rem">Foi convidado(a) por uma empresa que já usa o app? Use <b>"Entrar numa empresa que compartilharam comigo"</b>.</p>' +
+    '<button class="btn btn-sec btn-peq" id="solCompart"><i class="fa-solid fa-user-group"></i> Entrar numa empresa que compartilharam comigo</button>' +
+    '<button class="btn btn-sec btn-peq" id="solOutra"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>');
+  const texto = () => 'Olá! Quero usar o app *Aniversariantes*.\n\n' +
+    'Nome: ' + $('#solNome').value + '\nEmpresa: ' + $('#solEmpresa').value + '\nCidade: ' + $('#solCidade').value +
+    '\nWhatsApp: ' + $('#solFone').value + '\nConta Google: ' + (conta.email || G.email);
+  const conferir = () => { if (!$('#solEmpresa').value.trim()) { toast('Informe o nome da empresa.', 'aviso'); return false; } return true; };
+  if ($('#solWhats')) $('#solWhats').onclick = () => { if (conferir()) { abrir('https://wa.me/' + c.DEV_WHATSAPP.replace(/\D/g, '') + '?text=' + encodeURIComponent(texto())); toast('Pedido pronto no WhatsApp. É só enviar. Assim que o desenvolvedor liberar, toque em "verificar".', 'ok'); } };
+  if ($('#solEmail')) $('#solEmail').onclick = () => { if (conferir()) { location.href = 'mailto:' + c.DEV_CONTATO + '?subject=' + encodeURIComponent('Liberação do app Aniversariantes – ' + $('#solEmpresa').value) + '&body=' + encodeURIComponent(texto().replace(/\*/g, '')); toast('Pedido pronto no seu e-mail. É só enviar.', 'ok'); } };
+  $('#solVerificar').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      await garantirToken();
+      const l = await situacaoLicenca_(conta.email || G.email, true);
+      if (l.ok) { toast('Conta liberada! Agora você pode cadastrar a sua empresa.', 'ok'); telaEmpresas(true); }
+      else toast(TEXTO_MOTIVO[l.motivo] || 'Ainda não liberada.', 'aviso');
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  $('#solCompart').onclick = e => ocupado(e.currentTarget, async () => {
+    try { const doc = await escolherNoDrive('planilha'); if (doc) await abrirEmpresa(doc.id); } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+  $('#solOutra').onclick = trocarContaGoogle;
+}
+
+function telaSuspensa(motivo) {
+  LS.apagar('emp');
+  const c = CFG_LOJA;
+  telaEntrada('<i class="fa-solid fa-circle-pause fa-2x" style="color:var(--vermelho)"></i><h2>Empresa indisponível</h2>' +
+    '<p class="sub">' + (motivo === 'VENCIDO' ? 'A liberação desta empresa venceu.' : motivo === 'SEM_CONFIG' ? 'O app ainda está sendo configurado pelo desenvolvedor.' : 'O uso do app por esta empresa foi suspenso pelo desenvolvedor.') +
+    '<br><br>Os dados continuam guardados no Google Drive da empresa. Fale com o desenvolvedor' + (c.DEV_CONTATO ? ' (' + esc(c.DEV_CONTATO) + ')' : '') + '.</p>' +
+    '<button class="btn btn-sec" id="btnVoltarSusp">Voltar</button>');
+  $('#btnVoltarSusp').onclick = () => telaEmpresas(true);
+}
+
+/* ---------------- Painel do desenvolvedor ---------------- */
+function garantirTelaDev() {
+  if ($('#tela-dev')) return;
+  const s = document.createElement('section');
+  s.id = 'tela-dev'; s.className = 'tela'; s.hidden = true;
+  document.querySelector('main').appendChild(s);
+}
+
+async function painelDev() {
+  garantirTelaDev();
+  fecharModal();
+  mostrarTela('dev');
+  $('#menu').hidden = true; $('#btnUsuario').hidden = true;
+  const box = $('#tela-dev');
+  box.innerHTML = '<div class="carregando"><div class="spin"></div>Abrindo o painel…</div>';
+  try {
+    await garantirToken();
+    if (!ehDesenvolvedor_(G.email)) { box.innerHTML = '<div class="vazio">Somente o desenvolvedor.</div>'; return; }
+    const r = await devListar_();
+    const configurado = CFG_LOJA.LICENCAS_ID === r.ids.publico;
+    const ativos = r.lista.filter(x => x.status === 'ATIVO').length;
+    box.innerHTML =
+      '<div class="barra"><button class="btn btn-sec" id="devVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>' +
+      '<button class="btn btn-prim" id="devNovo" style="margin-left:auto"><i class="fa-solid fa-user-check"></i> Liberar conta</button></div>' +
+      '<div class="painel"><h3><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</h3>' +
+      '<p class="dica">Só as contas liberadas aqui podem <b>cadastrar empresas</b>. Se você bloquear uma conta, <b>as empresas dela deixam de abrir</b> (para todos da equipe), mas os dados continuam no Drive do cliente. ' +
+      'Colegas convidados por uma empresa liberada entram sem precisar de liberação.</p>' +
+      (configurado ? '<p class="chip ok" style="display:inline-block"><i class="fa-solid fa-check"></i> Lista de liberação ativa</p>' :
+        '<div class="aviso-linha" style="display:block"><b>Falta 1 passo para a liberação funcionar:</b> copie o ID abaixo para <code>LICENCAS_ID</code> no arquivo <code>docs\\config-loja.js</code> e publique de novo (<code>.\\publicar.ps1 -Loja</code>). ' +
+        'Enquanto isso, só você consegue cadastrar empresas.<br><input readonly id="devIdPub" value="' + esc(r.ids.publico) + '" style="margin-top:8px"><button class="btn btn-sec btn-peq" id="devCopiar" style="margin-top:6px"><i class="fa-solid fa-copy"></i> Copiar ID</button></div>') +
+      '<p class="sub">' + r.lista.length + ' conta(s) · ' + ativos + ' ativa(s)</p></div>' +
+      '<input type="search" id="devBusca" placeholder="🔍 Buscar por e-mail, nome ou empresa" style="margin-bottom:10px">' +
+      '<div id="devLista"></div>' +
+      '<p class="dica" style="text-align:center"><a href="https://docs.google.com/spreadsheets/d/' + esc(r.ids.privado) + '/edit" target="_blank">Planilha privada (e-mails)</a> · ' +
+      '<a href="https://docs.google.com/spreadsheets/d/' + esc(r.ids.publico) + '/edit" target="_blank">Planilha pública (só códigos)</a></p>';
+    const desenhar = () => {
+      const q = normalizar($('#devBusca').value);
+      const l = r.lista.filter(x => !q || normalizar([x.email, x.nome, x.obs].join(' ')).includes(q));
+      $('#devLista').innerHTML = l.length ? l.map(x =>
+        '<div class="usuario-item' + (x.status === 'ATIVO' ? '' : ' inativo') + '"><div class="usuario-cab"><div class="avatar">' + esc(iniciais(x.nome || x.email)) + '</div>' +
+        '<div class="info"><b>' + esc(x.nome || x.email) + '</b><small>' + esc(x.email) + '</small><small>' + esc(x.obs || '') +
+        ' · até ' + x.limite + ' empresa(s)' + (x.validade ? ' · válido até ' + esc(x.validade.split('-').reverse().join('/')) : '') + '</small></div>' +
+        '<span class="chip ' + (x.status === 'ATIVO' ? 'ok' : 'erro') + '">' + (x.status === 'ATIVO' ? 'Liberado' : 'Bloqueado') + '</span></div>' +
+        '<div class="usuario-acoes"><button class="btn btn-sec btn-peq" data-dev-ed="' + esc(x.email) + '"><i class="fa-solid fa-pen"></i> Editar</button>' +
+        '<button class="btn ' + (x.status === 'ATIVO' ? 'btn-perigo' : 'btn-sec') + ' btn-peq" data-dev-bl="' + esc(x.email) + '">' + (x.status === 'ATIVO' ? '<i class="fa-solid fa-ban"></i> Bloquear' : '<i class="fa-solid fa-check"></i> Liberar de novo') + '</button>' +
+        '<button class="btn btn-perigo btn-peq" data-dev-ex="' + esc(x.email) + '"><i class="fa-solid fa-trash"></i> Remover</button></div></div>').join('')
+        : '<div class="vazio"><i class="fa-solid fa-inbox"></i>Nenhuma conta liberada ainda. Quando alguém pedir liberação, clique em <b>Liberar conta</b>.</div>';
+      $('#devLista').querySelectorAll('[data-dev-ed]').forEach(b => b.onclick = () => formDev(r.lista.find(x => x.email === b.dataset.devEd)));
+      $('#devLista').querySelectorAll('[data-dev-bl]').forEach(b => b.onclick = async () => {
+        const x = r.lista.find(y => y.email === b.dataset.devBl); const bloquear = x.status === 'ATIVO';
+        if (bloquear && !await confirmar('Bloquear ' + x.email + '?', 'As empresas desta conta deixam de abrir para todos da equipe até você liberar de novo. Nenhum dado é apagado.', 'Bloquear', true)) return;
+        ocupado(b, async () => { try { await devSalvar_(Object.assign({}, x, { status: bloquear ? 'BLOQUEADO' : 'ATIVO' })); toast(x.email + (bloquear ? ' foi bloqueada.' : ' foi liberada de novo.'), 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
+      });
+      $('#devLista').querySelectorAll('[data-dev-ex]').forEach(b => b.onclick = async () => {
+        if (!await confirmar('Remover ' + b.dataset.devEx + ' da lista?', 'A conta perde a liberação e as empresas dela deixam de abrir. Nenhum dado do cliente é apagado.', 'Remover', true)) return;
+        ocupado(b, async () => { try { await devExcluir_(b.dataset.devEx); toast('Conta removida da lista.', 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
+      });
+    };
+    desenhar();
+    $('#devBusca').oninput = desenhar;
+    $('#devNovo').onclick = () => formDev(null);
+    $('#devVoltar').onclick = () => { if (SESSAO.ok) iniciar(); else telaEmpresas(true); };
+    if ($('#devCopiar')) $('#devCopiar').onclick = () => { copiarTexto(r.ids.publico); toast('ID copiado. Cole em LICENCAS_ID no config-loja.js.', 'ok'); };
+  } catch (e) { box.innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>'; }
+}
+
+function formDev(x) {
+  const novo = !x;
+  x = x || { status: 'ATIVO', limite: 1 };
+  abrirModal(novo ? 'Liberar conta' : 'Editar liberação',
+    '<p class="dica">Informe a <b>conta Google</b> que pediu a liberação. Ela poderá cadastrar até o número de empresas definido.</p>' +
+    '<label>E-mail Google <span class="obrig">*</span></label><input id="dvEmail" type="email" autocapitalize="none" value="' + esc(x.email || '') + '"' + (novo ? '' : ' disabled') + ' placeholder="cliente@gmail.com">' +
+    '<label>Nome</label><input id="dvNome" value="' + esc(x.nome || '') + '">' +
+    '<label>Empresa / observação</label><input id="dvObs" value="' + esc(x.obs || '') + '" placeholder="Ex.: Prefeitura de Ji-Paraná – plano anual">' +
+    '<div class="grade2"><div><label>Pode criar até</label><input id="dvLimite" type="number" min="1" max="99" value="' + esc(x.limite) + '"><div class="campo-dica">empresa(s)</div></div>' +
+    '<div><label>Válido até (opcional)</label><input id="dvValidade" type="date" value="' + esc(x.validade || '') + '"><div class="campo-dica">Vazio = sem vencimento</div></div></div>' +
+    '<label>Situação</label><select id="dvStatus"><option value="ATIVO"' + (x.status === 'ATIVO' ? ' selected' : '') + '>Liberado</option><option value="BLOQUEADO"' + (x.status === 'BLOQUEADO' ? ' selected' : '') + '>Bloqueado</option></select>' +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="dvCancelar">Cancelar</button>' +
+    '<button class="btn btn-prim" id="dvSalvar" style="flex:1"><i class="fa-solid fa-check"></i> ' + (novo ? 'Liberar' : 'Salvar') + '</button></div>');
+  $('#dvCancelar').onclick = fecharModal;
+  $('#dvSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      const r = await devSalvar_({ email: $('#dvEmail').value, nome: $('#dvNome').value, obs: $('#dvObs').value, limite: $('#dvLimite').value, validade: $('#dvValidade').value, status: $('#dvStatus').value });
+      toast(r.novo ? 'Conta liberada! Avise o cliente para abrir o app e tocar em "Já fui liberado(a)".' : 'Liberação atualizada.', 'ok');
+      fecharModal(); painelDev();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+}
+
+/* ---------------- Cadastro da empresa (substitui o "Primeiro acesso") ---------------- */
+mostrarSetup = async function () {
+  const contaL = LS.ler('conta') || {};
+  try {
+    const lic = await situacaoLicenca_(contaL.email, true);
+    if (!lic.ok) return telaSolicitar(lic);
+  } catch (e) { return toast(msgErro(e), 'erro'); }
+  mostrarTela('setup');
+  const conta = LS.ler('conta') || {};
+  let logo = '', pasta = null;
+  ESTADO = ESTADO || { empresa: {} };
+  $('#setupForm').innerHTML =
+    '<h4 class="sec">1. Empresa</h4>' + blocoLogo('sLogo', '') + camposEmpresa({}) +
+    '<h4 class="sec">2. Onde guardar os dados (no seu Google Drive)</h4>' +
+    '<label class="opcao-pasta"><input type="radio" name="ondePasta" value="nova" checked> <span><b>Criar a pasta "Aniversariantes – nome da empresa" no Meu Drive</b><br><small class="sub">Recomendado.</small></span></label>' +
+    '<label class="opcao-pasta"><input type="radio" name="ondePasta" value="escolher"> <span><b>Criar dentro de uma pasta que eu escolher</b><br><small class="sub" id="pastaEscolhida">Nenhuma pasta escolhida.</small></span></label>' +
+    '<p class="campo-dica">Lá ficam a planilha, as fotos dos colaboradores, o logo e as cópias de segurança. Os dados são seus: o desenvolvedor do app não tem acesso.</p>' +
+    '<h4 class="sec">3. Você (administrador)</h4>' +
+    '<div class="grade2"><div><label>Seu nome</label><input id="sNome" value="' + esc(conta.nome || '') + '"></div>' +
+    '<div><label>Conta Google</label><input value="' + esc(conta.email || '') + '" disabled></div></div>' +
+    '<div class="grade2"><div><label>Crie um PIN (4 a 8 números) *</label>' + campoPin('sPin', '••••') + '</div>' +
+    '<div><label>Repita o PIN *</label>' + campoPin('sPin2', '••••') + '</div></div>' +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="sVoltar">Voltar</button>' +
+    '<button class="btn btn-prim" id="sSalvar" style="flex:1;padding:14px"><i class="fa-solid fa-check"></i> Criar empresa e entrar</button></div>' +
+    '<p class="dica" style="text-align:center">Leva uns 10 segundos.</p>';
+  const palS = $('#setupForm [data-paleta]');
+  ligarLogo('sLogo', (u) => { logo = u; montarPaleta(palS, u, 'data-e', !!u); });
+  montarPaleta(palS, '', 'data-e', false);
+  document.querySelectorAll('[name=ondePasta]').forEach(r => r.onchange = async () => {
+    if (r.value !== 'escolher' || !r.checked) return;
+    try {
+      const doc = await escolherNoDrive('pasta');
+      if (doc) { pasta = doc; $('#pastaEscolhida').innerHTML = '<i class="fa-solid fa-folder"></i> ' + esc(doc.name); }
+      else if (!pasta) document.querySelector('[name=ondePasta][value=nova]').checked = true;
+    } catch (e) { toast(msgErro(e), 'erro'); document.querySelector('[name=ondePasta][value=nova]').checked = true; }
+  });
+  $('#sVoltar').onclick = () => telaEmpresas(true);
+  $('#sSalvar').onclick = e => {
+    const d = Object.assign(lerCamposEmpresa($('#setupForm')), { nome: $('#sNome').value });
+    if (!String(d.INSTITUICAO || '').trim()) return toast('Informe o nome da empresa.', 'aviso');
+    const pin = $('#sPin').value.trim();
+    if (!/^\d{4,8}$/.test(pin)) return toast('O PIN deve ter de 4 a 8 números.', 'aviso');
+    if (pin !== $('#sPin2').value.trim()) return toast('Os PINs não conferem.', 'aviso');
+    const escolher = document.querySelector('[name=ondePasta]:checked').value === 'escolher';
+    if (escolher && !pasta) return toast('Escolha a pasta ou marque a primeira opção.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try {
+        await garantirToken();
+        const r = await criarEmpresa_(d, escolher ? pasta.id : '', logo || null, pin);
+        LS.gravar('emp', { id: r.id, nome: r.nome });
+        const u = await entrarComPin_(pin);
+        LS.gravar('pin_' + G.email + '_' + r.id, { hash: u.hash, salt: u.salt });
+        toast('Empresa criada no seu Google Drive! Bem-vindo(a).', 'ok');
+        await entrou();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+};
+
+/* ---------------- Substituições de telas do Script.html ---------------- */
+mostrarLogin = function (aviso) { SESSAO.ok = false; telaPin(aviso); };
+sair = function () { SESSAO.ok = false; fecharModal(); telaPin('App bloqueado. Digite o PIN para voltar.'); };
+
+minhaConta = function () {
+  abrirModal('Minha conta',
+    '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub">' + esc(EU.usuario) + '</span></p>' +
+    (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar equipe</button>' : '') +
+    (ehDesenvolvedor_(G.email) ? '<button class="btn btn-prim" id="mDev" style="width:100%;margin-top:8px;background:#3B2A6B"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</button>' : '') +
+    '<h4 class="sec">Trocar PIN</h4>' +
+    '<div class="grade2"><div><label>PIN atual</label>' + campoPin('mAtual', '••••') + '</div><div><label>Novo PIN</label>' + campoPin('mNova', '••••') + '</div></div>' +
+    '<button class="btn btn-sec" id="mSalvar" style="width:100%;margin-top:8px"><i class="fa-solid fa-key"></i> Salvar novo PIN</button>' +
+    '<h4 class="sec">Sessão</h4>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sec" id="mBloquear"><i class="fa-solid fa-lock"></i> Bloquear app</button>' +
+    '<button class="btn btn-sec" id="mEmpresa"><i class="fa-solid fa-building"></i> Trocar de empresa</button>' +
+    '<button class="btn btn-perigo" id="mSairGoogle"><i class="fa-solid fa-right-from-bracket"></i> Sair da conta Google</button></div>');
+  if ($('#mUsuarios')) $('#mUsuarios').onclick = () => irParaAjustes('usuarios');
+  if ($('#mDev')) $('#mDev').onclick = () => painelDev();
+  $('#mBloquear').onclick = sair;
+  $('#mEmpresa').onclick = () => { fecharModal(); SESSAO.ok = false; LS.apagar('emp'); telaEmpresas(true); };
+  $('#mSairGoogle').onclick = () => { fecharModal(); trocarContaGoogle(); };
+  $('#mSalvar').onclick = e => ocupado(e.currentTarget, async () => {
+    try {
+      const r = await run('api_trocarSenha', $('#mAtual').value.trim(), $('#mNova').value.trim());
+      const emp = LS.ler('emp') || {};
+      LS.gravar('pin_' + G.email + '_' + emp.id, { hash: r.hash, salt: r.salt });
+      toast('PIN alterado!', 'ok'); fecharModal();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  });
+};
+
+/* Equipe: na versão online cada pessoa entra com a PRÓPRIA conta Google (e-mail) e cria o próprio PIN */
+carregarUsuarios = async function () {
+  const box = $('#listaUsuarios');
+  try {
+    USUARIOS = await run('api_listarUsuarios');
+    const admins = USUARIOS.filter(u => u.perfil === 'ADMIN' && u.ativo).length;
+    box.innerHTML = '<p class="sub">' + USUARIOS.length + ' pessoa(s) · ' + admins + ' administrador(es) ativo(s)</p>' +
+      USUARIOS.map(u =>
+        '<div class="usuario-item' + (u.ativo ? '' : ' inativo') + '" data-u="' + esc(u.usuario) + '">' +
+        '<div class="usuario-cab"><div class="avatar">' + esc(iniciais(u.nome)) + '</div>' +
+        '<div class="info"><b>' + esc(u.nome) + (u.eu ? ' <span class="perfil" style="background:#E7F8EE;color:#11793F">você</span>' : '') + '</b>' +
+        '<small>' + esc(u.usuario) + ' · <span class="perfil">' + (u.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span></small>' +
+        '<small>' + (u.semPin ? '⏳ Ainda não criou o PIN' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou')) + '</small></div>' +
+        (u.eu ? '' : '<div><label class="sw"><input type="checkbox" data-uativo' + (u.ativo ? ' checked' : '') + '><span></span></label><div class="sw-rot">' + (u.ativo ? 'Ativo' : 'Bloqueado') + '</div></div>') + '</div>' +
+        '<div class="usuario-acoes">' +
+        '<button class="btn btn-sec btn-peq" data-uacao="editar"><i class="fa-solid fa-pen"></i> Editar</button>' +
+        (u.eu ? '<button class="btn btn-sec btn-peq" data-uacao="pin"><i class="fa-solid fa-key"></i> Trocar meu PIN</button>' : '<button class="btn btn-sec btn-peq" data-uacao="reset"><i class="fa-solid fa-rotate"></i> Pedir PIN novo</button>') +
+        (u.eu ? '' : '<button class="btn btn-perigo btn-peq" data-uacao="excluir"><i class="fa-solid fa-trash"></i> Remover</button>') +
+        '</div></div>').join('');
+    box.querySelectorAll('[data-u]').forEach(el => {
+      const u = USUARIOS.find(x => x.usuario === el.dataset.u);
+      el.querySelectorAll('[data-uacao]').forEach(b => b.onclick = async () => {
+        const a = b.dataset.uacao;
+        if (a === 'editar') editarUsuario(u);
+        if (a === 'pin') minhaConta();
+        if (a === 'reset') {
+          if (!await confirmar('Pedir PIN novo para ' + u.nome + '?', 'O PIN atual deixa de valer. No próximo acesso, a pessoa entra com a conta Google dela e cria um PIN novo.', 'Pedir PIN novo')) return;
+          ocupado(b, async () => { try { await run('api_redefinirSenha', u.usuario); toast('Pronto. ' + u.nome + ' vai criar um PIN novo no próximo acesso.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
+        }
+        if (a === 'excluir') {
+          if (!await confirmar('Remover ' + u.nome + ' da equipe?', 'A pessoa perde o acesso ao app e à pasta desta empresa no Google Drive.', 'Remover', true)) return;
+          ocupado(b, async () => { try { await run('api_excluirUsuario', u.usuario); toast(u.nome + ' foi removido(a) da equipe.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
+        }
+      });
+      const sw = el.querySelector('[data-uativo]');
+      if (sw) sw.onchange = async () => {
+        if (!sw.checked && !await confirmar('Bloquear ' + u.nome + '?', 'A pessoa não conseguirá entrar até você liberar de novo. Nada é apagado.', 'Bloquear', true)) { sw.checked = true; return; }
+        sw.disabled = true;
+        try { await run('api_alternarUsuario', u.usuario, sw.checked); toast(u.nome + (sw.checked ? ' pode entrar novamente.' : ' foi bloqueado(a).'), 'ok'); carregarUsuarios(); }
+        catch (er) { sw.checked = !sw.checked; sw.disabled = false; toast(msgErro(er), 'erro'); }
+      };
+    });
+  } catch (e) { box.innerHTML = '<p class="dica">' + esc(msgErro(e)) + '</p>'; }
+};
+
+editarUsuario = function (u) {
+  const novo = !u;
+  u = u || { perfil: 'OPERADOR', ativo: true };
+  abrirModal(novo ? 'Adicionar pessoa à equipe' : 'Editar pessoa',
+    (novo ? '<p class="dica">Informe a <b>conta Google</b> (Gmail) da pessoa. O app compartilha a pasta da empresa com ela e o Google envia um e-mail com o link do app. No primeiro acesso, ela entra com essa conta e cria o próprio PIN.</p>' : '') +
+    '<label>Nome</label><input id="uNome" value="' + esc(u.nome) + '" placeholder="Ex.: Maria Souza">' +
+    '<label>E-mail Google <span class="obrig">*</span></label><input id="uLogin" type="email" autocapitalize="none" value="' + esc(u.usuario) + '"' + (novo ? '' : ' disabled') + ' placeholder="maria@gmail.com">' +
+    '<label>Perfil</label><select id="uPerfil"' + (u.eu ? ' disabled' : '') + '>' +
+    '<option value="OPERADOR"' + (u.perfil === 'OPERADOR' ? ' selected' : '') + '>Operador – envia mensagens e cadastra colaboradores</option>' +
+    '<option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador – acesso total</option></select>' +
+    (u.eu ? '' : '<div class="switch-linha"><span><b>Ativo</b></span><label class="sw"><input type="checkbox" id="uAtivo"' + (u.ativo ? ' checked' : '') + '><span></span></label></div>') +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="uCancelar">Cancelar</button>' +
+    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> ' + (novo ? 'Adicionar e enviar convite' : 'Salvar') + '</button></div>');
+  $('#uCancelar').onclick = fecharModal;
+  $('#uSalvar').onclick = e => {
+    const d = { editando: !novo, usuario: $('#uLogin').value.trim().toLowerCase(), nome: $('#uNome').value, perfil: u.eu ? u.perfil : $('#uPerfil').value, ativo: u.eu ? true : $('#uAtivo').checked };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.usuario)) return toast('Informe um e-mail válido.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try {
+        const r = await run('api_salvarUsuario', d);
+        toast(novo ? (r.aviso || d.usuario + ' foi adicionado(a). O Google enviou o convite por e-mail.') : 'Alterações salvas.', r.aviso ? 'aviso' : 'ok');
+        fecharModal(); carregarUsuarios();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+};
+
+/* Ajustes: tira o que não existe na versão online e acrescenta a importação */
+const renderAjustesOriginal = renderAjustes;
+renderAjustes = function () {
+  renderAjustesOriginal();
+  const auto = document.querySelector('#ajustes [data-aba=automatico]');
+  if (auto) auto.innerHTML = '<h3><i class="fa-solid fa-robot"></i> Envio automático</h3>' +
+    '<p class="dica">A versão online roda no seu navegador e não tem servidor, então <b>não envia sozinha</b> num horário. ' +
+    'No dia, abra o app e use o botão <b>"Enviar para todos os aniversariantes de hoje"</b> (com a API do WhatsApp configurada) ou os botões de cada pessoa.</p>' +
+    '<div class="grade2">' + sel('ENVIAR_PESSOAL', 'No "Enviar para todos": WhatsApp do aniversariante', [['SIM', 'Sim'], ['NAO', 'Não']]) +
+    sel('ENVIAR_GRUPO', 'No "Enviar para todos": grupo', [['SIM', 'Sim'], ['NAO', 'Não']]) + '</div>';
+  const nomeAba = document.querySelector('.abas-aj [data-ir=automatico] span');
+  if (nomeAba) nomeAba.textContent = 'Envio';
+  const rec = $('#btnRecriar'); if (rec) rec.hidden = true;
+  const pc = $('#pCartao');
+  if (pc) pc.querySelectorAll('.dica, .campo-dica').forEach(d => {
+    d.innerHTML = d.innerHTML.replace('Salve e gere um cartão de verdade (feito no Google Slides, como o que será enviado).', 'Salve e gere um cartão de verdade, igual ao que será enviado.')
+      .replace('Os modelos são recriados sozinhos quando você muda cores ou a foto do fundo. ', '');
+  });
+  const wa = document.querySelector('#ajustes [data-aba=whatsapp] .dica');
+  if (wa) wa.insertAdjacentHTML('afterend', '<p class="dica"><i class="fa-solid fa-circle-info"></i> Na versão online, a API é chamada direto do navegador: no painel da Evolution API, libere o endereço deste app (CORS). Se der erro, use o envio manual.</p>');
+  const emp = $('#pEmpresa');
+  if (emp) {
+    emp.insertAdjacentHTML('beforeend', '<h4 class="sec"><i class="fa-solid fa-file-import"></i> Trazer dados de uma planilha antiga</h4>' +
+      '<p class="dica">Tem uma planilha da versão anterior do app (ou de outra conta)? Escolha-a no Google Drive e o app copia colaboradores, mensagens, configurações e histórico para esta empresa. Antes, faz uma cópia de segurança. As fotos precisam ser reenviadas.</p>' +
+      '<button type="button" class="btn btn-sec btn-peq" id="btnImportar"><i class="fa-solid fa-file-import"></i> Escolher planilha antiga</button>');
+    $('#btnImportar').onclick = e => ocupado(e.currentTarget, async () => {
+      try {
+        const doc = await escolherNoDrive('planilha');
+        if (!doc) return;
+        if (!await confirmar('Importar "' + doc.name + '"?', 'Os colaboradores, mensagens e histórico DESTA empresa serão substituídos pelos da planilha escolhida. Antes é feita uma cópia de segurança.', 'Importar', true)) return;
+        const r = await SERV.importarPlanilha(doc.id);
+        toast(r.resumo, 'ok');
+        carregarAjustes(); recarregarDados();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  }
+};
+
+/* ---------------- Início ---------------- */
+$('#btnUsuario').onclick = () => minhaConta();   // o Script.html guardou a versão antiga
+
+boot = async function () {
+  mostrarTela('carregando');
+  if (!CFG_LOJA.CLIENT_ID) {
+    $('#tela-carregando').innerHTML = '<div class="vazio"><i class="fa-solid fa-gear"></i><b>Configuração pendente</b><br>Informe o CLIENT_ID do Google em <code>config-loja.js</code> (veja o guia PUBLICAR-ONLINE.md).</div>';
+    return;
+  }
+  try { await iniciarGoogle(); }
+  catch (e) { $('#tela-carregando').innerHTML = '<div class="vazio"><i class="fa-solid fa-wifi"></i>' + esc(msgErro(e)) + '</div>'; return; }
+  const m = LS.ler('marca'); if (m) aplicarMarca(m);
+  const conta = LS.ler('conta'), emp = LS.ler('emp');
+  if (conta && conta.email && emp && emp.id) { G.email = conta.email; G.nome = conta.nome; return telaPin(); }
+  if (conta && conta.email && tokenValido()) { G.email = conta.email; return telaEmpresas(); }
+  telaInicio();
+};
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+}
+boot();

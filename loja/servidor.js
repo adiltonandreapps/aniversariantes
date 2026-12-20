@@ -1,0 +1,831 @@
+/* ==========================================================================
+ *  Aniversariantes – versão online (GitHub Pages)
+ *  "Servidor" que roda no navegador: lê e grava na planilha e na pasta do
+ *  CLIENTE (Google Drive dele), usando a conta Google com que ele entrou.
+ *
+ *  As funções puras (datas, mensagens, cores, telefone…) e as constantes
+ *  (colunas, configurações padrão, mensagens padrão) vêm do Code.gs e são
+ *  injetadas pelo build-loja.js, para as duas versões ficarem iguais.
+ * ========================================================================== */
+
+const API = {
+  SHEETS: 'https://sheets.googleapis.com/v4/spreadsheets',
+  DRIVE: 'https://www.googleapis.com/drive/v3/files',
+  UPLOAD: 'https://www.googleapis.com/upload/drive/v3/files',
+  USERINFO: 'https://www.googleapis.com/oauth2/v3/userinfo'
+};
+const PASTA_MIME = 'application/vnd.google-apps.folder';
+const PLANILHA_MIME = 'application/vnd.google-apps.spreadsheet';
+
+/* Estado da sessão (preenchido pela loja-ui.js) */
+const G = { token: '', exp: 0, email: '', nome: '' };          // conta Google
+const EMP = { id: '', sheetIds: {}, cfg: null, dono: '' };       // empresa (planilha) aberta
+const SESSAO = { ok: false, usuario: null };                    // passou pelo PIN?
+const CACHE_FOTOS = {};                                          // fotoId -> dataURL
+
+/* ---------------- Datas no fuso do aparelho ---------------- */
+function hojePartes_() { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()]; }
+function tz_() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Porto_Velho'; } catch (e) { return 'America/Porto_Velho'; } }
+function agoraTexto_() {
+  const d = new Date();
+  return pad_(d.getDate()) + '/' + pad_(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad_(d.getHours()) + ':' + pad_(d.getMinutes()) + ':' + pad_(d.getSeconds());
+}
+function hojeTexto_() { const p = hojePartes_(); return pad_(p[2]) + '/' + pad_(p[1]) + '/' + p[0]; }
+
+/* ---------------- Chamadas ao Google ---------------- */
+async function gfetch(url, opt) {
+  opt = opt || {};
+  if (!G.token || Date.now() > G.exp - 30000) throw new Error('SESSAO_GOOGLE');
+  opt.headers = Object.assign({ Authorization: 'Bearer ' + G.token }, opt.headers || {});
+  if (opt.json !== undefined) { opt.body = JSON.stringify(opt.json); opt.headers['Content-Type'] = 'application/json'; delete opt.json; }
+  let r;
+  try { r = await fetch(url, opt); } catch (e) { throw new Error('Sem conexão com a internet. Verifique e tente de novo.'); }
+  if (r.status === 401) throw new Error('SESSAO_GOOGLE');
+  if (!r.ok) {
+    let msg = r.status + '';
+    try { const j = await r.json(); msg = (j.error && (j.error.message || j.error)) || msg; } catch (e) { }
+    if (r.status === 403 || r.status === 404) msg = 'Sem acesso a este arquivo no Google Drive (' + msg + ').';
+    throw new Error(msg);
+  }
+  if (opt.bruto) return r;
+  const ct = r.headers.get('content-type') || '';
+  return ct.indexOf('json') >= 0 ? r.json() : r.text();
+}
+
+async function contaGoogle_() {
+  const u = await gfetch(API.USERINFO);
+  G.email = String(u.email || '').toLowerCase();
+  G.nome = u.name || G.email;
+  return { email: G.email, nome: G.nome, foto: u.picture || '' };
+}
+
+/* ---------------- Drive ---------------- */
+async function criarPasta_(nome, paiId) {
+  return gfetch(API.DRIVE + '?fields=id,name', { method: 'POST', json: { name: nome, mimeType: PASTA_MIME, parents: paiId ? [paiId] : undefined } });
+}
+async function infoArquivo_(id, campos) {
+  return gfetch(API.DRIVE + '/' + id + '?supportsAllDrives=true&fields=' + encodeURIComponent(campos || 'id,name,mimeType,parents,trashed,owners(emailAddress),capabilities(canEdit)'));
+}
+async function existeArquivo_(id) {
+  if (!id) return false;
+  try { const f = await infoArquivo_(id, 'id,trashed'); return !f.trashed; } catch (e) { return false; }
+}
+async function moverPara_(id, paiId) {
+  const f = await infoArquivo_(id, 'parents');
+  const remover = (f.parents || []).filter(p => p !== paiId).join(',');
+  return gfetch(API.DRIVE + '/' + id + '?supportsAllDrives=true&addParents=' + paiId + (remover ? '&removeParents=' + remover : '') + '&fields=id', { method: 'PATCH', json: {} });
+}
+async function lixeira_(id) {
+  if (!id) return;
+  try { await gfetch(API.DRIVE + '/' + id + '?supportsAllDrives=true', { method: 'PATCH', json: { trashed: true } }); } catch (e) { }
+}
+function dataUrlParaBlob_(dataUrl) {
+  const m = String(dataUrl).match(/^data:([\w/+.-]+);base64,(.+)$/);
+  if (!m) throw new Error('Imagem inválida.');
+  const bin = atob(m[2]); const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return new Blob([u8], { type: m[1] });
+}
+async function enviarImagem_(dataUrl, nome, paiId) {
+  const blob = dataUrlParaBlob_(dataUrl);
+  const corpo = new FormData();
+  corpo.append('metadata', new Blob([JSON.stringify({ name: nome, parents: [paiId] })], { type: 'application/json' }));
+  corpo.append('file', blob);
+  const r = await gfetch(API.UPLOAD + '?uploadType=multipart&supportsAllDrives=true&fields=id', { method: 'POST', body: corpo });
+  return r.id;
+}
+async function baixarDataUrl_(id) {
+  if (!id) return '';
+  if (CACHE_FOTOS[id]) return CACHE_FOTOS[id];
+  try {
+    const r = await gfetch(API.DRIVE + '/' + id + '?alt=media&supportsAllDrives=true', { bruto: true });
+    const blob = await r.blob();
+    const url = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); });
+    CACHE_FOTOS[id] = url;
+    return url;
+  } catch (e) { if (String(e.message).includes('SESSAO_GOOGLE')) throw e; return ''; }
+}
+async function compartilhar_(id, email, avisar, mensagem) {
+  return gfetch(API.DRIVE + '/' + id + '/permissions?supportsAllDrives=true&sendNotificationEmail=' + (avisar ? 'true' : 'false') +
+    (avisar && mensagem ? '&emailMessage=' + encodeURIComponent(mensagem) : ''), { method: 'POST', json: { role: 'writer', type: 'user', emailAddress: email } });
+}
+async function descompartilhar_(id, email) {
+  try {
+    const l = await gfetch(API.DRIVE + '/' + id + '/permissions?supportsAllDrives=true&fields=permissions(id,emailAddress,role)');
+    const p = (l.permissions || []).find(x => String(x.emailAddress || '').toLowerCase() === email && x.role !== 'owner');
+    if (p) await gfetch(API.DRIVE + '/' + id + '/permissions/' + p.id + '?supportsAllDrives=true', { method: 'DELETE' });
+  } catch (e) { }
+}
+
+/* Planilhas do app que esta conta consegue abrir (criadas pelo app ou escolhidas no seletor) */
+async function listarEmpresas_() {
+  const q = "mimeType='" + PLANILHA_MIME + "' and trashed=false and appProperties has { key='aniversariantes' and value='planilha' }";
+  const r = await gfetch(API.DRIVE + '?q=' + encodeURIComponent(q) + '&fields=files(id,name,owners(emailAddress))&pageSize=50&supportsAllDrives=true&includeItemsFromAllDrives=true');
+  return (r.files || []).map(f => ({ id: f.id, nome: f.name.replace(/^Aniversariantes\s*[–-]\s*/, ''), dono: ((f.owners || [])[0] || {}).emailAddress || '' }));
+}
+
+/* ---------------- Planilha ---------------- */
+const ABAS_APP = [ABA.FUNC, ABA.CFG, ABA.MSG, ABA.LOG, ABA.USR];
+function intervalo_(aba, a1) { return encodeURIComponent("'" + aba + "'!" + (a1 || 'A:Z')); }
+function celula_(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string' && /^[=+\-@]/.test(v)) return "'" + v;   // evita fórmulas
+  return v;
+}
+
+async function carregarEstruturaPlanilha_() {
+  const r = await gfetch(API.SHEETS + '/' + EMP.id + '?fields=properties.title,sheets.properties(sheetId,title)');
+  EMP.sheetIds = {};
+  (r.sheets || []).forEach(s => EMP.sheetIds[s.properties.title] = s.properties.sheetId);
+  EMP.titulo = r.properties.title;
+  const faltam = ABAS_APP.filter(a => EMP.sheetIds[a] === undefined);
+  if (faltam.length === ABAS_APP.length) throw new Error('Esta planilha não é do app Aniversariantes.');
+  if (faltam.length) {
+    const resp = await gfetch(API.SHEETS + '/' + EMP.id + ':batchUpdate', { method: 'POST', json: { requests: faltam.map(t => ({ addSheet: { properties: { title: t } } })) } });
+    (resp.replies || []).forEach(rp => { const p = rp.addSheet.properties; EMP.sheetIds[p.title] = p.sheetId; });
+    for (const t of faltam) await gravarCabecalho_(t);
+  }
+}
+function cabecalhoDe_(aba) {
+  return { [ABA.FUNC]: CAB_FUNC, [ABA.CFG]: ['Chave', 'Valor', 'Descrição'], [ABA.MSG]: ['Tipo', 'Texto'], [ABA.LOG]: CAB_LOG, [ABA.USR]: CAB_USR }[aba];
+}
+async function gravarCabecalho_(aba) {
+  const cab = cabecalhoDe_(aba);
+  await gfetch(API.SHEETS + '/' + EMP.id + '/values/' + intervalo_(aba, 'A1') + '?valueInputOption=RAW', { method: 'PUT', json: { values: [cab] } });
+}
+async function lerAba_(aba) {
+  const r = await gfetch(API.SHEETS + '/' + EMP.id + '/values/' + intervalo_(aba) + '?valueRenderOption=FORMATTED_VALUE');
+  return r.values || [];
+}
+async function gravarLinha_(aba, linha, valores) {
+  return gfetch(API.SHEETS + '/' + EMP.id + '/values/' + intervalo_(aba, 'A' + linha) + '?valueInputOption=USER_ENTERED',
+    { method: 'PUT', json: { values: [valores.map(celula_)] } });
+}
+async function gravarCelulas_(lista) { // lista: [{aba, a1, valor}]
+  if (!lista.length) return;
+  return gfetch(API.SHEETS + '/' + EMP.id + '/values:batchUpdate', {
+    method: 'POST', json: { valueInputOption: 'USER_ENTERED', data: lista.map(c => ({ range: "'" + c.aba + "'!" + c.a1, values: [[celula_(c.valor)]] })) }
+  });
+}
+async function anexar_(aba, valores) {
+  return gfetch(API.SHEETS + '/' + EMP.id + '/values/' + intervalo_(aba, 'A1') + ':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',
+    { method: 'POST', json: { values: [valores.map(celula_)] } });
+}
+async function excluirLinha_(aba, linha) {
+  return gfetch(API.SHEETS + '/' + EMP.id + ':batchUpdate', {
+    method: 'POST', json: { requests: [{ deleteDimension: { range: { sheetId: EMP.sheetIds[aba], dimension: 'ROWS', startIndex: linha - 1, endIndex: linha } } }] }
+  });
+}
+async function substituirDados_(aba, linhas) {
+  await gfetch(API.SHEETS + '/' + EMP.id + '/values/' + intervalo_(aba, 'A2:Z') + ':clear', { method: 'POST', json: {} });
+  if (linhas.length) await gfetch(API.SHEETS + '/' + EMP.id + '/values/' + intervalo_(aba, 'A2') + '?valueInputOption=USER_ENTERED',
+    { method: 'PUT', json: { values: linhas.map(l => l.map(celula_)) } });
+}
+
+/* ---------------- Configurações ---------------- */
+async function getConfigAsync_(forcar) {
+  if (EMP.cfg && !forcar) return EMP.cfg;
+  const v = await lerAba_(ABA.CFG);
+  const cfg = {}; const linhas = {};
+  CONFIG_PADRAO.forEach(r => cfg[r[0]] = String(r[1]));
+  v.slice(1).forEach((r, i) => { if (r[0]) { const k = String(r[0]).trim(); cfg[k] = String(r[1] == null ? '' : r[1]).trim(); linhas[k] = i + 2; } });
+  ['API_PROVEDOR', 'ENVIAR_PESSOAL', 'ENVIAR_GRUPO', 'ENVIO_AUTOMATICO'].forEach(k => cfg[k] = (cfg[k] || '').toUpperCase());
+  cfg.COR_PRIMARIA = corValida_(cfg.COR_PRIMARIA, '#0E2A5A');
+  cfg.COR_DESTAQUE = corValida_(cfg.COR_DESTAQUE, '#F4C542');
+  Object.defineProperty(cfg, '_linhas', { value: linhas, enumerable: false });
+  EMP.cfg = cfg;
+  return cfg;
+}
+async function setConfigs_(obj) {
+  const cfg = await getConfigAsync_();
+  const celulas = [], novos = [];
+  Object.keys(obj).forEach(k => {
+    const v = obj[k] == null ? '' : String(obj[k]);
+    if (cfg._linhas[k]) celulas.push({ aba: ABA.CFG, a1: 'B' + cfg._linhas[k], valor: v });
+    else { const d = (CONFIG_PADRAO.find(c => c[0] === k) || [])[2] || ''; novos.push([k, v, d]); }
+  });
+  await gravarCelulas_(celulas);
+  for (const n of novos) await anexar_(ABA.CFG, n);
+  EMP.cfg = null;
+  return getConfigAsync_();
+}
+
+/* ---------------- Colaboradores ---------------- */
+async function lerFuncionariosAsync_() {
+  const v = await lerAba_(ABA.FUNC);
+  const lista = [];
+  const correcoes = [];
+  v.slice(1).forEach((r0, i) => {
+    const r = CAB_FUNC.map((_, j) => r0[j] == null ? '' : r0[j]);
+    if (!String(r[1]).trim()) return;
+    if (!String(r[0]).trim()) { r[0] = 'F' + (Date.now() + i).toString(36); correcoes.push({ aba: ABA.FUNC, a1: 'A' + (i + 2), valor: r[0] }); }
+    if (!String(r[11]).trim()) { r[11] = 'SIM'; correcoes.push({ aba: ABA.FUNC, a1: 'L' + (i + 2), valor: 'SIM' }); }
+    const d = parseData_(r[3]);
+    lista.push({
+      linha: i + 2, id: String(r[0]).trim(), nome: String(r[1]).trim(), apelido: String(r[2]).trim(),
+      nascimento: d ? d.iso : '', diaMes: d ? pad_(d.d) + '/' + pad_(d.m) : '',
+      dia: d ? d.d : null, mes: d ? d.m : null, ano: d ? d.y : null,
+      cargo: String(r[4]).trim(), setor: String(r[5]).trim(), whatsapp: String(r[6]).trim(),
+      instagram: limparUsuario_(r[7]), facebook: limparUsuario_(r[8]), fotoId: extrairId_(r[9]),
+      msgCustom: String(r[10] || '').trim(), ativo: !/^(n|nao|não|false|0|inativo)$/i.test(String(r[11]).trim()),
+      fotoMini: /^data:image\//.test(String(r[12])) ? String(r[12]) : '',
+      sexo: normalizarSexo_(r[13]), modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : ''
+    });
+  });
+  if (correcoes.length) { try { await gravarCelulas_(correcoes); } catch (e) { } }
+  return lista;
+}
+async function buscarFuncAsync_(id) {
+  const f = (await lerFuncionariosAsync_()).find(x => x.id === String(id));
+  if (!f) throw new Error('Colaborador não encontrado. Atualize a tela.');
+  return f;
+}
+function resumo_(f) {
+  return {
+    id: f.id, nome: f.nome, apelido: f.apelido, nascimento: f.nascimento, diaMes: f.diaMes,
+    cargo: f.cargo, setor: f.setor, whatsapp: f.whatsapp, whatsappNorm: normalizarFone_(f.whatsapp),
+    instagram: f.instagram, facebook: f.facebook, temFoto: !!f.fotoId, fotoMini: f.fotoMini,
+    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f)
+  };
+}
+async function lerMensagensAsync_() {
+  const out = { PESSOAL: [], GRUPO: [] };
+  (await lerAba_(ABA.MSG)).slice(1).forEach(r => {
+    const t = String(r[0] || '').trim().toUpperCase(), txt = String(r[1] || '').trim();
+    if (txt && out[t]) out[t].push(txt);
+  });
+  return out;
+}
+
+/* ---------------- Usuários (e-mail Google + PIN) ---------------- */
+async function lerUsuariosAsync_() {
+  return (await lerAba_(ABA.USR)).slice(1).map((r, i) => ({
+    linha: i + 2, usuario: String(r[0] || '').trim().toLowerCase(), nome: String(r[1] || '').trim(),
+    perfil: String(r[2] || '').trim().toUpperCase() === 'ADMIN' ? 'ADMIN' : 'OPERADOR',
+    ativo: !/^(n|nao|não|false|0)$/i.test(String(r[3] || '').trim()),
+    hash: String(r[4] || ''), salt: String(r[5] || ''), ultimo: String(r[7] || '')
+  })).filter(u => u.usuario);
+}
+async function hashPin_(pin, salt) {
+  const enc = new TextEncoder();
+  const chave = await crypto.subtle.importKey('raw', enc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 120000, hash: 'SHA-256' }, chave, 256);
+  return 'p2$' + btoa(String.fromCharCode.apply(null, new Uint8Array(bits)));
+}
+function novoSalt_() { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, b => b.toString(16).padStart(2, '0')).join(''); }
+function validarPin_(pin) { if (!/^\d{4,8}$/.test(String(pin || ''))) throw new Error('O PIN deve ter de 4 a 8 números.'); }
+async function gravarPin_(u, pin) {
+  validarPin_(pin);
+  const salt = novoSalt_();
+  const h = await hashPin_(pin, salt);
+  await gravarCelulas_([{ aba: ABA.USR, a1: 'E' + u.linha, valor: h }, { aba: ABA.USR, a1: 'F' + u.linha, valor: salt }]);
+  return { hash: h, salt: salt };
+}
+function exigir_(admin) {
+  if (!SESSAO.ok || !SESSAO.usuario) throw new Error('SESSAO_EXPIRADA');
+  if (admin && SESSAO.usuario.perfil !== 'ADMIN') throw new Error('Apenas administradores podem fazer isso.');
+  return SESSAO.usuario;
+}
+
+/* ---------------- Histórico ---------------- */
+async function registrar_(f, canal, destino, status, detalhe) {
+  try { await anexar_(ABA.LOG, [agoraTexto_(), f.id, f.nome, canal, String(destino || ''), status, String(detalhe || '').slice(0, 500), (SESSAO.usuario || {}).usuario || '']); } catch (e) { }
+}
+async function logHojeAsync_() {
+  const out = {}; const hoje = hojeTexto_();
+  (await lerAba_(ABA.LOG)).slice(1).forEach(r => {
+    if (String(r[0] || '').slice(0, 10) !== hoje) return;
+    const id = String(r[1]), canal = String(r[3]), st = String(r[5]);
+    out[id] = out[id] || {};
+    if (out[id][canal] !== 'ENVIADO' && out[id][canal] !== 'MANUAL') out[id][canal] = st;
+  });
+  return out;
+}
+
+/* ---------------- WhatsApp (API chamada direto do navegador) ---------------- */
+async function enviarWhatsAsync_(cfg, destino, legenda, dataUrlImagem) {
+  const b64 = dataUrlImagem ? String(dataUrlImagem).split(',')[1] : null;
+  const mime = dataUrlImagem ? String(dataUrlImagem).slice(5, String(dataUrlImagem).indexOf(';')) : '';
+  let url, corpo, headers = { 'Content-Type': 'application/json' };
+  if (cfg.API_PROVEDOR === 'EVOLUTION') {
+    const base = cfg.API_URL.replace(/\/+$/, ''), inst = encodeURIComponent(cfg.API_INSTANCIA);
+    headers.apikey = cfg.API_TOKEN;
+    if (b64) { url = base + '/message/sendMedia/' + inst; corpo = { number: destino, mediatype: 'image', mimetype: mime, caption: legenda, media: b64, fileName: 'aniversario.jpg' }; }
+    else { url = base + '/message/sendText/' + inst; corpo = { number: destino, text: legenda }; }
+  } else if (cfg.API_PROVEDOR === 'ZAPI') {
+    const base = 'https://api.z-api.io/instances/' + cfg.API_INSTANCIA + '/token/' + cfg.API_TOKEN;
+    if (cfg.API_CLIENT_TOKEN) headers['Client-Token'] = cfg.API_CLIENT_TOKEN;
+    if (b64) { url = base + '/send-image'; corpo = { phone: destino, image: dataUrlImagem, caption: legenda }; }
+    else { url = base + '/send-text'; corpo = { phone: destino, message: legenda }; }
+  } else throw new Error('API do WhatsApp não configurada (Ajustes → WhatsApp).');
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(corpo) }); }
+  catch (e) { throw new Error('O servidor da API do WhatsApp não aceitou a conexão a partir do navegador (CORS). Libere o endereço deste app na configuração da API ou use o envio manual.'); }
+  if (!r.ok) throw new Error('API respondeu ' + r.status + ': ' + (await r.text()).slice(0, 300));
+  return true;
+}
+
+/* ---------------- Cópia de segurança (no Drive do cliente) ---------------- */
+async function fazerBackupAsync_(forcar) {
+  const cfg = await getConfigAsync_();
+  const ultimo = Number(cfg.BACKUP_ULTIMO || 0);
+  if (!forcar && Date.now() - ultimo < 7 * 86400000) return null;
+  let pasta = cfg.PASTA_BACKUPS_ID;
+  if (!(await existeArquivo_(pasta))) { pasta = (await criarPasta_('Cópias de segurança', cfg.PASTA_RAIZ_ID)).id; }
+  const nome = 'Cópia ' + (EMP.titulo || 'Aniversariantes') + ' – ' + hojePartes_().map(pad_).join('-') + ' ' + pad_(new Date().getHours()) + 'h' + pad_(new Date().getMinutes());
+  const copia = await gfetch(API.DRIVE + '/' + EMP.id + '/copy?supportsAllDrives=true&fields=id,name', { method: 'POST', json: { name: nome, parents: [pasta] } });
+  await setConfigs_({ PASTA_BACKUPS_ID: pasta, BACKUP_ULTIMO: String(Date.now()) });
+  try {
+    const l = await gfetch(API.DRIVE + '?q=' + encodeURIComponent("'" + pasta + "' in parents and trashed=false") + '&orderBy=createdTime desc&fields=files(id)&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true');
+    for (const f of (l.files || []).slice(12)) await lixeira_(f.id);
+  } catch (e) { }
+  return copia;
+}
+
+/* ---------------- Cartão (desenhado no navegador: cartao-canvas.js) ---------------- */
+async function gerarCartaoAsync_(f, cfg) {
+  const sexo = sexoDe_(f), num = modeloDe_(f, cfg);
+  const p = paleta_(cfg, sexo);
+  const titulo = cfg.CARTAO_TITULO || 'Feliz Aniversário!';
+  const dataUrl = await desenharCartao({
+    num: num, sexo: sexo, cores: { fundo: p.fundo, destaque: p.destaque, acento: p.acento },
+    intensidade: intensidadeFundo_(cfg), titulo: titulo,
+    saudacao: preencher_(cfg['SAUDACAO_' + sexo] || 'Parabéns, {primeiro_nome}!', f, cfg),
+    frase: cfg.FRASE_CARTAO || '', empresa: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '',
+    data: (cfg.EMPRESA_CIDADE ? cfg.EMPRESA_CIDADE + ', ' : '') + dataExtenso_(),
+    nome: nomeCartao_(f), cargo: f.cargo || f.setor || '',
+    foto: await baixarDataUrl_(f.fotoId), logo: await baixarDataUrl_(cfg.LOGO_ID)
+  });
+  return { dataUrl: dataUrl, nome: 'cartao_' + hojePartes_().map(pad_).join('') + '_' + f.id + '.jpg' };
+}
+
+/* ==========================================================================
+ *  FUNÇÕES CHAMADAS PELAS TELAS (mesmos nomes e respostas da versão Apps Script)
+ *  O primeiro argumento (token) é ignorado: a sessão é a do PIN.
+ * ========================================================================== */
+const SERV = {};
+
+SERV.api_estado = async function () {
+  const cfg = await getConfigAsync_();
+  return {
+    versao: 'online', temUsuarios: true,
+    empresa: { nome: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '', corPrimaria: cfg.COR_PRIMARIA, corDestaque: cfg.COR_DESTAQUE, logo: await baixarDataUrl_(cfg.LOGO_ID) }
+  };
+};
+
+SERV.api_logout = async function () { SESSAO.ok = false; return { ok: true }; };
+SERV.api_eu = async function () { const u = exigir_(); return { usuario: u.usuario, nome: u.nome, perfil: u.perfil }; };
+
+SERV.api_inicio = async function () {
+  const eu = exigir_();
+  const [cfg, funcs, log, modelos] = await Promise.all([getConfigAsync_(), lerFuncionariosAsync_(), logHojeAsync_(), lerMensagensAsync_()]);
+  const hoje = [], proximos = [];
+  funcs.filter(f => f.ativo).forEach(f => {
+    const d = diasAte_(f);
+    if (d === null) return;
+    if (d === 0) hoje.push(Object.assign(resumo_(f), { msgPessoal: montarMensagem_(f, 'PESSOAL', cfg, modelos), msgGrupo: montarMensagem_(f, 'GRUPO', cfg, modelos), enviados: log[f.id] || {} }));
+    else if (d <= 31) proximos.push(Object.assign(resumo_(f), { dias: d }));
+  });
+  proximos.sort((a, b) => a.dias - b.dias);
+  fazerBackupAsync_(false).catch(() => { });
+  return {
+    usuario: { usuario: eu.usuario, nome: eu.nome, perfil: eu.perfil }, dataHoje: dataExtenso_(),
+    apiAtiva: apiAtiva_(cfg), autoAtivo: false, horaEnvio: cfg.HORA_ENVIO,
+    grupo: { nome: cfg.GRUPO_NOME, temId: !!cfg.GRUPO_WHATSAPP_ID, link: cfg.GRUPO_LINK }, hoje: hoje, proximos: proximos
+  };
+};
+
+SERV.api_cartao = async function (t, id) { exigir_(); return gerarCartaoAsync_(await buscarFuncAsync_(id), await getConfigAsync_()); };
+
+SERV.api_cartaoTeste = async function (t, num, sexo) {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  sexo = sexo === 'F' || sexo === 'M' ? sexo : 'N';
+  const todos = (await lerFuncionariosAsync_()).filter(f => f.ativo);
+  let f = todos.find(x => x.sexo === sexo && x.fotoId) || todos.find(x => x.fotoId) || todos[0];
+  f = Object.assign({}, f || { id: 'TESTE', nome: sexo === 'F' ? 'Maria da Silva' : 'João da Silva', apelido: '', cargo: 'Cargo do colaborador', setor: '', fotoId: '' },
+    { sexo: sexo, modelo: NOMES_MODELOS[num] ? num : '' });
+  const r = await gerarCartaoAsync_(f, cfg);
+  return { dataUrl: r.dataUrl, nome: r.nome, usou: f.nome };
+};
+
+SERV.api_enviar = async function (t, id, canal, mensagem) {
+  exigir_();
+  const cfg = await getConfigAsync_();
+  if (!apiAtiva_(cfg)) throw new Error('Configure a API do WhatsApp em Ajustes para enviar com um clique.');
+  const f = await buscarFuncAsync_(id);
+  const destino = canal === 'GRUPO' ? cfg.GRUPO_WHATSAPP_ID : normalizarFone_(f.whatsapp);
+  if (!destino) throw new Error(canal === 'GRUPO' ? 'Informe o grupo do WhatsApp em Ajustes.' : f.nome + ' não tem WhatsApp válido cadastrado.');
+  const img = (await gerarCartaoAsync_(f, cfg)).dataUrl;
+  try {
+    await enviarWhatsAsync_(cfg, destino, mensagem || montarMensagem_(f, canal === 'GRUPO' ? 'GRUPO' : 'PESSOAL', cfg, await lerMensagensAsync_()), img);
+    await registrar_(f, canal, destino, 'ENVIADO', 'API');
+  } catch (e) { await registrar_(f, canal, destino, 'ERRO', e.message); throw e; }
+  return { ok: true };
+};
+
+SERV.api_registrarManual = async function (t, id, canal) {
+  exigir_();
+  await registrar_(await buscarFuncAsync_(id), canal, '', 'MANUAL', 'Enviado pelo app (manual)');
+  return { ok: true };
+};
+
+SERV.api_enviarTodosAgora = async function () {
+  exigir_();
+  const cfg = await getConfigAsync_();
+  if (!apiAtiva_(cfg)) return { resumo: 'API do WhatsApp não configurada. Nada foi enviado.' };
+  const [funcs, log, modelos] = await Promise.all([lerFuncionariosAsync_(), logHojeAsync_(), lerMensagensAsync_()]);
+  const lista = funcs.filter(f => f.ativo && diasAte_(f) === 0);
+  const linhas = [];
+  for (const f of lista) {
+    let img;
+    try { img = (await gerarCartaoAsync_(f, cfg)).dataUrl; } catch (e) { linhas.push('❌ ' + f.nome + ' – cartão: ' + e.message); continue; }
+    const tentar = async (canal, destino, msg) => {
+      try { await enviarWhatsAsync_(cfg, destino, msg, img); await registrar_(f, canal, destino, 'ENVIADO', 'API'); linhas.push('✅ ' + f.nome + ' – ' + (canal === 'GRUPO' ? 'grupo' : 'WhatsApp')); }
+      catch (e) { await registrar_(f, canal, destino, 'ERRO', e.message); linhas.push('❌ ' + f.nome + ' – ' + e.message); }
+    };
+    const jaFoi = c => log[f.id] && (log[f.id][c] === 'ENVIADO' || log[f.id][c] === 'MANUAL');
+    if (cfg.ENVIAR_PESSOAL === 'SIM' && !jaFoi('WHATSAPP') && normalizarFone_(f.whatsapp)) await tentar('WHATSAPP', normalizarFone_(f.whatsapp), montarMensagem_(f, 'PESSOAL', cfg, modelos));
+    if (cfg.ENVIAR_GRUPO === 'SIM' && cfg.GRUPO_WHATSAPP_ID && !jaFoi('GRUPO')) await tentar('GRUPO', cfg.GRUPO_WHATSAPP_ID, montarMensagem_(f, 'GRUPO', cfg, modelos));
+  }
+  return { resumo: lista.length ? 'Aniversariantes de hoje (' + lista.length + '):\n' + linhas.join('\n') : 'Nenhum aniversariante hoje.', linhas: linhas, total: lista.length };
+};
+
+SERV.api_listarFuncionarios = async function () {
+  exigir_();
+  return (await lerFuncionariosAsync_()).map(f => Object.assign(resumo_(f), { dias: diasAte_(f) })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+};
+
+SERV.api_foto = async function (t, id) { exigir_(); return (await baixarDataUrl_((await buscarFuncAsync_(id)).fotoId)) || null; };
+
+SERV.api_salvarFuncionario = async function (t, d, fotoDataUrl, fotoMini, removerFoto) {
+  exigir_();
+  if (!d.nome || !String(d.nome).trim()) throw new Error('Informe o nome.');
+  if (!d.nascimento) throw new Error('Informe a data de nascimento.');
+  const cfg = await getConfigAsync_();
+  const atual = d.id ? (await lerFuncionariosAsync_()).find(f => f.id === d.id) : null;
+  const id = atual ? atual.id : 'F' + Date.now().toString(36);
+  let fotoId = atual ? atual.fotoId : '', mini = atual ? atual.fotoMini : '';
+  if (removerFoto && fotoId) { await lixeira_(fotoId); fotoId = ''; mini = ''; }
+  if (fotoDataUrl) {
+    const novo = await enviarImagem_(fotoDataUrl, 'foto_' + id + '.jpg', cfg.PASTA_FOTOS_ID);
+    if (fotoId) await lixeira_(fotoId);
+    fotoId = novo; mini = fotoMini || ''; CACHE_FOTOS[novo] = fotoDataUrl;
+  }
+  const p = String(d.nascimento).split('-');
+  const linha = [id, String(d.nome).trim(), String(d.apelido || '').trim(), p[2] + '/' + p[1] + '/' + p[0],
+    String(d.cargo || '').trim(), String(d.setor || '').trim(), String(d.whatsapp || '').trim(),
+    String(d.instagram || '').trim(), String(d.facebook || '').trim(), fotoId, String(d.msgCustom || '').trim(),
+    d.ativo === false ? 'NAO' : 'SIM', mini, normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : ''];
+  if (atual) await gravarLinha_(ABA.FUNC, atual.linha, linha); else await anexar_(ABA.FUNC, linha);
+  return { ok: true, id: id };
+};
+
+SERV.api_salvarFoto = async function (t, id, fotoDataUrl, fotoMini) {
+  exigir_();
+  const cfg = await getConfigAsync_();
+  const f = await buscarFuncAsync_(id);
+  const novo = await enviarImagem_(fotoDataUrl, 'foto_' + id + '.jpg', cfg.PASTA_FOTOS_ID);
+  if (f.fotoId) await lixeira_(f.fotoId);
+  CACHE_FOTOS[novo] = fotoDataUrl;
+  await gravarCelulas_([{ aba: ABA.FUNC, a1: 'J' + f.linha, valor: novo }, { aba: ABA.FUNC, a1: 'M' + f.linha, valor: fotoMini || '' }]);
+  return { ok: true };
+};
+
+SERV.api_alternarAtivo = async function (t, id, ativo) {
+  exigir_();
+  const f = await buscarFuncAsync_(id);
+  await gravarCelulas_([{ aba: ABA.FUNC, a1: 'L' + f.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+  return { ok: true, ativo: !!ativo };
+};
+
+SERV.api_definirSexo = async function (t, id, sexo) {
+  exigir_();
+  const f = await buscarFuncAsync_(id);
+  await gravarCelulas_([{ aba: ABA.FUNC, a1: 'N' + f.linha, valor: normalizarSexo_(sexo) }]);
+  return { ok: true };
+};
+
+SERV.api_excluirFuncionario = async function (t, id) {
+  exigir_();
+  const f = await buscarFuncAsync_(id);
+  await excluirLinha_(ABA.FUNC, f.linha);
+  return { ok: true };
+};
+
+SERV.api_historico = async function () {
+  exigir_();
+  return (await lerAba_(ABA.LOG)).slice(1).slice(-150).reverse().map(r => ({
+    data: String(r[0] || '').slice(0, 16), nome: r[2] || '', canal: r[3] || '', status: r[5] || '', detalhe: r[6] || '', usuario: r[7] || ''
+  }));
+};
+
+/* ---------- Ajustes ---------- */
+SERV.api_getAjustes = async function () {
+  exigir_(true);
+  const cfg = await getConfigAsync_(true);
+  const config = {};
+  CONFIG_PADRAO.forEach(r => {
+    const k = r[0];
+    if (CHAVES_INTERNAS.includes(k)) return;
+    config[k] = SENSIVEIS.includes(k) ? { valor: '', temValor: !!cfg[k] } : { valor: cfg[k] || '' };
+  });
+  let dono = EMP.dono;
+  if (!dono) { try { dono = (((await infoArquivo_(EMP.id, 'owners(emailAddress)')).owners || [])[0] || {}).emailAddress || ''; EMP.dono = dono; } catch (e) { } }
+  return {
+    config: config, logo: await baixarDataUrl_(cfg.LOGO_ID), mensagens: await lerMensagensAsync_(),
+    modelosUrl: '', pastaUrl: cfg.PASTA_RAIZ_ID ? 'https://drive.google.com/drive/folders/' + cfg.PASTA_RAIZ_ID : '',
+    backupsUrl: cfg.PASTA_BACKUPS_ID ? 'https://drive.google.com/drive/folders/' + cfg.PASTA_BACKUPS_ID : '',
+    backupUltimo: cfg.BACKUP_ULTIMO ? new Date(Number(cfg.BACKUP_ULTIMO)).toLocaleString('pt-BR').slice(0, 17) : '',
+    contaDados: dono || G.email, planilhaUrl: 'https://docs.google.com/spreadsheets/d/' + EMP.id + '/edit', autoAtivo: false
+  };
+};
+
+SERV.api_salvarAjustes = async function (t, valores) {
+  exigir_(true);
+  const permitidas = CONFIG_PADRAO.map(r => r[0]).filter(k => !CHAVES_INTERNAS.includes(k));
+  const mudar = {};
+  Object.keys(valores || {}).forEach(k => {
+    if (!permitidas.includes(k)) return;
+    let v = String(valores[k] == null ? '' : valores[k]).trim();
+    if (SENSIVEIS.includes(k) && v === '') return;
+    if (SENSIVEIS.includes(k) && v === '-') v = '';
+    if (/^COR_/.test(k) && !/^#[0-9a-f]{6}$/i.test(v)) return;
+    if (k === 'CARTAO_FOTO_FUNDO') v = String(Math.max(0, Math.min(30, parseInt(v, 10) || 0)));
+    if (k === 'CARTAO_MODELO' && !NOMES_MODELOS[v]) return;
+    mudar[k] = v;
+  });
+  await setConfigs_(mudar);
+  return { ok: true };
+};
+
+SERV.api_salvarLogo = async function (t, logoDataUrl, remover) {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  if (remover) { await lixeira_(cfg.LOGO_ID); await setConfigs_({ LOGO_ID: '' }); return { logo: '' }; }
+  const id = await enviarImagem_(logoDataUrl, 'logo.png', cfg.PASTA_RAIZ_ID);
+  if (cfg.LOGO_ID) await lixeira_(cfg.LOGO_ID);
+  CACHE_FOTOS[id] = logoDataUrl;
+  await setConfigs_({ LOGO_ID: id });
+  return { logo: logoDataUrl };
+};
+
+SERV.api_salvarMensagens = async function (t, msgs) {
+  exigir_(true);
+  const linhas = [];
+  ['PESSOAL', 'GRUPO'].forEach(tp => (msgs[tp] || []).forEach(txt => { if (String(txt).trim()) linhas.push([tp, String(txt).trim()]); }));
+  if (!linhas.some(l => l[0] === 'PESSOAL')) throw new Error('Mantenha ao menos uma mensagem pessoal.');
+  await substituirDados_(ABA.MSG, linhas);
+  return { ok: true };
+};
+
+SERV.api_automatico = async function () {
+  throw new Error('Na versão online não existe envio automático, porque ela não tem servidor. Use o botão "Enviar para todos" na tela Hoje.');
+};
+
+SERV.api_listarGrupos = async function () {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  let url, headers = {};
+  if (cfg.API_PROVEDOR === 'EVOLUTION') { url = cfg.API_URL.replace(/\/+$/, '') + '/group/fetchAllGroups/' + encodeURIComponent(cfg.API_INSTANCIA) + '?getParticipants=false'; headers.apikey = cfg.API_TOKEN; }
+  else if (cfg.API_PROVEDOR === 'ZAPI') { url = 'https://api.z-api.io/instances/' + cfg.API_INSTANCIA + '/token/' + cfg.API_TOKEN + '/groups?page=1&pageSize=200'; if (cfg.API_CLIENT_TOKEN) headers['Client-Token'] = cfg.API_CLIENT_TOKEN; }
+  else throw new Error('Escolha e salve o provedor da API primeiro.');
+  let r;
+  try { r = await fetch(url, { headers: headers }); } catch (e) { throw new Error('O servidor da API não aceitou a conexão a partir do navegador (CORS).'); }
+  if (!r.ok) throw new Error('API respondeu ' + r.status);
+  const arr = await r.json();
+  return (arr || []).map(g => cfg.API_PROVEDOR === 'ZAPI' ? { id: g.phone, nome: g.name || g.phone } : { id: g.id, nome: g.subject || g.id });
+};
+
+SERV.api_testarEnvio = async function (t, numero) {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  if (!apiAtiva_(cfg)) throw new Error('Preencha e salve os dados da API primeiro.');
+  const destino = normalizarFone_(numero);
+  if (!destino) throw new Error('Número inválido. Use DDD + número.');
+  await enviarWhatsAsync_(cfg, destino, '✅ Teste do app Aniversariantes – ' + cfg.INSTITUICAO + '. Está funcionando!', null);
+  return { ok: true };
+};
+
+SERV.api_recriarModelo = async function () { exigir_(true); return { ok: true }; };
+
+SERV.api_backupAgora = async function () {
+  exigir_(true);
+  const c = await fazerBackupAsync_(true);
+  const cfg = await getConfigAsync_();
+  return { nome: c.name, pastaUrl: 'https://drive.google.com/drive/folders/' + cfg.PASTA_BACKUPS_ID };
+};
+
+/* ---------- Usuários (por e-mail) ---------- */
+SERV.api_listarUsuarios = async function () {
+  const eu = exigir_(true);
+  return (await lerUsuariosAsync_()).map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo, eu: u.usuario === eu.usuario, semPin: !u.hash }));
+};
+
+function sobraAdmin_(lista, alterado, perfil, ativo, excluir) {
+  return lista.some(x => x.usuario === alterado ? (!excluir && perfil === 'ADMIN' && ativo) : (x.perfil === 'ADMIN' && x.ativo));
+}
+
+SERV.api_salvarUsuario = async function (t, d) {
+  const eu = exigir_(true);
+  const email = String(d.usuario || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Informe um e-mail válido (a conta Google da pessoa).');
+  const perfil = d.perfil === 'ADMIN' ? 'ADMIN' : 'OPERADOR', ativo = d.ativo !== false;
+  const nome = String(d.nome || '').trim() || email;
+  const lista = await lerUsuariosAsync_();
+  const u = lista.find(x => x.usuario === email);
+  if (u && !d.editando) throw new Error('Esse e-mail já está na equipe.');
+  if (!u && d.editando) throw new Error('Usuário não encontrado. Atualize a tela.');
+  const cfg = await getConfigAsync_();
+  if (u) {
+    if (u.usuario === eu.usuario && (perfil !== 'ADMIN' || !ativo)) throw new Error('Você não pode tirar o seu próprio acesso de administrador nem se desativar.');
+    if (!sobraAdmin_(lista, u.usuario, perfil, ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+    await gravarCelulas_([{ aba: ABA.USR, a1: 'B' + u.linha, valor: nome }, { aba: ABA.USR, a1: 'C' + u.linha, valor: perfil }, { aba: ABA.USR, a1: 'D' + u.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+    if (u.ativo !== ativo) { if (ativo) await compartilhar_(cfg.PASTA_RAIZ_ID, email, false); else await descompartilhar_(cfg.PASTA_RAIZ_ID, email); }
+    return { ok: true, acao: 'alterado' };
+  }
+  await anexar_(ABA.USR, [email, nome, perfil, ativo ? 'SIM' : 'NAO', '', '', agoraTexto_(), '']);
+  let aviso = '';
+  try {
+    await compartilhar_(cfg.PASTA_RAIZ_ID, email, true, 'Você foi adicionado(a) à equipe do app Aniversariantes de ' + (cfg.INSTITUICAO || 'sua empresa') + '. Abra ' + location.origin + location.pathname + ' , entre com esta conta Google e escolha "Entrar numa empresa que compartilharam comigo".');
+  } catch (e) { aviso = 'Não consegui compartilhar a pasta automaticamente: ' + e.message; }
+  return { ok: true, acao: 'criado', aviso: aviso };
+};
+
+SERV.api_redefinirSenha = async function (t, email) { // redefine o PIN: a pessoa cria um novo no próximo acesso
+  exigir_(true);
+  const u = (await lerUsuariosAsync_()).find(x => x.usuario === email);
+  if (!u) throw new Error('Usuário não encontrado.');
+  await gravarCelulas_([{ aba: ABA.USR, a1: 'E' + u.linha, valor: '' }, { aba: ABA.USR, a1: 'F' + u.linha, valor: '' }]);
+  return { ok: true };
+};
+
+SERV.api_alternarUsuario = async function (t, email, ativo) {
+  const eu = exigir_(true);
+  const lista = await lerUsuariosAsync_();
+  const u = lista.find(x => x.usuario === email);
+  if (!u) throw new Error('Usuário não encontrado.');
+  if (u.usuario === eu.usuario && !ativo) throw new Error('Você não pode desativar o próprio usuário.');
+  if (!sobraAdmin_(lista, u.usuario, u.perfil, !!ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+  await gravarCelulas_([{ aba: ABA.USR, a1: 'D' + u.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+  const cfg = await getConfigAsync_();
+  if (ativo) await compartilhar_(cfg.PASTA_RAIZ_ID, email, false).catch(() => { }); else await descompartilhar_(cfg.PASTA_RAIZ_ID, email);
+  return { ok: true };
+};
+
+SERV.api_excluirUsuario = async function (t, email) {
+  const eu = exigir_(true);
+  if (email === eu.usuario) throw new Error('Você não pode excluir o próprio usuário.');
+  const lista = await lerUsuariosAsync_();
+  const u = lista.find(x => x.usuario === email);
+  if (!u) throw new Error('Usuário não encontrado.');
+  if (!sobraAdmin_(lista, u.usuario, u.perfil, u.ativo, true)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+  await excluirLinha_(ABA.USR, u.linha);
+  const cfg = await getConfigAsync_();
+  await descompartilhar_(cfg.PASTA_RAIZ_ID, email);
+  return { ok: true };
+};
+
+/* ==========================================================================
+ *  EMPRESA: criar, abrir, entrar e importar
+ * ========================================================================== */
+
+/** Cria a empresa no Drive do cliente: pasta (escolhida ou nova), planilha, subpastas e o administrador. */
+async function criarEmpresa_(dados, pastaEscolhidaId, logoDataUrl, pin) {
+  const nome = String(dados.INSTITUICAO || '').trim();
+  if (!nome) throw new Error('Informe o nome da empresa.');
+  validarPin_(pin);
+  // Só o desenvolvedor autoriza novas empresas (licenca.js)
+  const lic = await situacaoLicenca_(G.email, true);
+  if (!lic.ok) throw new Error('Sua conta ainda não foi liberada pelo desenvolvedor para cadastrar empresas.');
+  if ((await contarEmpresasDe_(G.email)) >= lic.limite) throw new Error('Sua liberação permite até ' + lic.limite + ' empresa(s). Fale com o desenvolvedor para aumentar.');
+  // Sempre cria a pasta "Aniversariantes – <empresa>": no Meu Drive ou dentro da pasta escolhida pelo cliente
+  const raiz = (await criarPasta_('Aniversariantes – ' + nome, pastaEscolhidaId || undefined)).id;
+
+  const sp = await gfetch(API.SHEETS, {
+    method: 'POST', json: {
+      properties: { title: 'Aniversariantes – ' + nome, locale: 'pt_BR', timeZone: tz_() },
+      sheets: ABAS_APP.map(t => ({ properties: { title: t, gridProperties: { frozenRowCount: 1 } } }))
+    }
+  });
+  EMP.id = sp.spreadsheetId; EMP.cfg = null; EMP.dono = G.email;
+  EMP.sheetIds = {}; sp.sheets.forEach(s => EMP.sheetIds[s.properties.title] = s.properties.sheetId);
+  EMP.titulo = sp.properties.title;
+  await moverPara_(EMP.id, raiz);
+  await gfetch(API.DRIVE + '/' + EMP.id + '?supportsAllDrives=true', { method: 'PATCH', json: { appProperties: { aniversariantes: 'planilha' } } });
+
+  // Cabeçalhos, formato de texto no WhatsApp e cabeçalho em destaque
+  await gfetch(API.SHEETS + '/' + EMP.id + '/values:batchUpdate', {
+    method: 'POST', json: { valueInputOption: 'RAW', data: ABAS_APP.map(a => ({ range: "'" + a + "'!A1", values: [cabecalhoDe_(a)] })) }
+  });
+  const fId = EMP.sheetIds[ABA.FUNC];
+  await gfetch(API.SHEETS + '/' + EMP.id + ':batchUpdate', {
+    method: 'POST', json: {
+      requests: [
+        { repeatCell: { range: { sheetId: fId, startColumnIndex: 6, endColumnIndex: 7, startRowIndex: 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'TEXT' } } }, fields: 'userEnteredFormat.numberFormat' } },
+        { repeatCell: { range: { sheetId: fId, startColumnIndex: 3, endColumnIndex: 4, startRowIndex: 1 }, cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'dd/mm/yyyy' } } }, fields: 'userEnteredFormat.numberFormat' } }
+      ].concat(ABAS_APP.map(a => ({ repeatCell: { range: { sheetId: EMP.sheetIds[a], startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, foregroundColor: { red: 1, green: 1, blue: 1 } }, backgroundColor: { red: 0.055, green: 0.165, blue: 0.353 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } })))
+    }
+  });
+
+  const fotos = await criarPasta_('Fotos dos colaboradores', raiz);
+  const cfgLinhas = CONFIG_PADRAO.map(c => {
+    let v = c[1];
+    if (dados[c[0]] != null && CHAVES_EMPRESA.includes(c[0])) v = String(dados[c[0]]).trim();
+    if (c[0] === 'PASTA_RAIZ_ID') v = raiz;
+    if (c[0] === 'PASTA_FOTOS_ID') v = fotos.id;
+    if (c[0] === 'PLANILHA_ID') v = EMP.id;
+    if (c[0] === 'VERSAO_ESTRUTURA') v = 'online';
+    return [c[0], v, c[2]];
+  });
+  await substituirDados_(ABA.CFG, cfgLinhas);
+  await substituirDados_(ABA.MSG, MSG_PADRAO);
+  const salt = novoSalt_();
+  await substituirDados_(ABA.USR, [[G.email, String(dados.nome || G.nome).trim(), 'ADMIN', 'SIM', await hashPin_(pin, salt), salt, agoraTexto_(), agoraTexto_()]]);
+  EMP.cfg = null;
+  if (logoDataUrl) {
+    const lid = await enviarImagem_(logoDataUrl, 'logo.png', raiz);
+    CACHE_FOTOS[lid] = logoDataUrl;
+    await setConfigs_({ LOGO_ID: lid });
+  }
+  return { id: EMP.id, nome: nome };
+}
+
+/** Abre uma empresa (planilha) e devolve o usuário desta conta Google nela. */
+async function abrirEmpresa_(id) {
+  EMP.id = id; EMP.cfg = null; EMP.dono = '';
+  const lic = await situacaoEmpresa_(id);
+  if (!lic.ok) { EMP.id = ''; throw new Error('EMPRESA_SUSPENSA|' + lic.motivo); }
+  await carregarEstruturaPlanilha_();
+  const cfg = await getConfigAsync_();
+  const u = (await lerUsuariosAsync_()).find(x => x.usuario === G.email);
+  return { cfg: cfg, usuario: u || null };
+}
+
+/** Confere o PIN e abre a sessão. */
+async function entrarComPin_(pin) {
+  const u = (await lerUsuariosAsync_()).find(x => x.usuario === G.email);
+  if (!u) throw new Error('Sua conta (' + G.email + ') não faz parte da equipe desta empresa. Peça ao administrador para incluir o seu e-mail.');
+  if (!u.ativo) throw new Error('Seu acesso a esta empresa está bloqueado. Fale com o administrador.');
+  if (!u.hash) throw new Error('SEM_PIN');
+  if ((await hashPin_(pin, u.salt)) !== u.hash) throw new Error('PIN incorreto.');
+  SESSAO.ok = true; SESSAO.usuario = { usuario: u.usuario, nome: u.nome, perfil: u.perfil };
+  gravarCelulas_([{ aba: ABA.USR, a1: 'H' + u.linha, valor: agoraTexto_() }]).catch(() => { });
+  return { hash: u.hash, salt: u.salt, usuario: SESSAO.usuario };
+}
+
+async function criarPinPrimeiroAcesso_(pin) {
+  const u = (await lerUsuariosAsync_()).find(x => x.usuario === G.email);
+  if (!u) throw new Error('Sua conta (' + G.email + ') não faz parte da equipe desta empresa.');
+  if (!u.ativo) throw new Error('Seu acesso a esta empresa está bloqueado.');
+  const r = await gravarPin_(u, pin);
+  SESSAO.ok = true; SESSAO.usuario = { usuario: u.usuario, nome: u.nome, perfil: u.perfil };
+  return Object.assign(r, { usuario: SESSAO.usuario });
+}
+
+SERV.api_trocarSenha = async function (t, atual, novo) { // troca o próprio PIN
+  const eu = exigir_();
+  const u = (await lerUsuariosAsync_()).find(x => x.usuario === eu.usuario);
+  if ((await hashPin_(atual, u.salt)) !== u.hash) throw new Error('PIN atual incorreto.');
+  const r = await gravarPin_(u, novo);
+  return Object.assign({ ok: true }, r);
+};
+
+/** Importa os dados de uma planilha antiga do app (versão Apps Script ou online). */
+SERV.importarPlanilha = async function (idOrigem) {
+  exigir_(true);
+  if (idOrigem === EMP.id) throw new Error('Essa é a planilha atual. Escolha a planilha antiga.');
+  const ler = async aba => {
+    try {
+      const r = await gfetch(API.SHEETS + '/' + idOrigem + '/values/' + intervalo_(aba) + '?valueRenderOption=FORMATTED_VALUE');
+      const v = r.values || []; if (!v.length) return [];
+      const cab = v[0].map(c => String(c).trim());
+      return v.slice(1).map(l => { const o = {}; cab.forEach((c, i) => o[c] = l[i] == null ? '' : l[i]); return o; });
+    } catch (e) { if (String(e.message).includes('SESSAO_GOOGLE')) throw e; return null; }
+  };
+  const funcs = await ler(ABA.FUNC);
+  if (funcs === null) throw new Error('Não consegui ler a planilha escolhida. Ela é do app Aniversariantes?');
+  await fazerBackupAsync_(true).catch(() => { });
+  const resumo = [];
+  const cfgO = {};
+  ((await ler(ABA.CFG)) || []).forEach(o => { if (o.Chave) cfgO[String(o.Chave).trim()] = o.Valor; });
+  const naoCopiar = CHAVES_INTERNAS.concat(['LOGO_ID', 'PLANILHA_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID']);
+  const mudar = {};
+  Object.keys(cfgO).forEach(k => { if (!naoCopiar.includes(k) && CONFIG_PADRAO.some(c => c[0] === k)) mudar[k] = cfgO[k]; });
+  await setConfigs_(mudar);
+  resumo.push(Object.keys(mudar).length + ' configurações');
+  const linhasF = funcs.filter(o => String(o.Nome || '').trim()).map(o => {
+    const l = CAB_FUNC.map(c => o[c] == null ? '' : o[c]);
+    if (!String(l[0]).trim()) l[0] = 'F' + Math.random().toString(36).slice(2, 10);
+    l[9] = ''; // fotos ficam no Drive da conta antiga: reenviar
+    return l;
+  });
+  await substituirDados_(ABA.FUNC, linhasF);
+  resumo.push(linhasF.length + ' colaboradores');
+  const msgs = ((await ler(ABA.MSG)) || []).filter(o => String(o.Texto || '').trim()).map(o => [o.Tipo, o.Texto]);
+  if (msgs.length) { await substituirDados_(ABA.MSG, msgs); resumo.push(msgs.length + ' mensagens'); }
+  const logs = ((await ler(ABA.LOG)) || []).map(o => CAB_LOG.map(c => o[c] == null ? '' : o[c]));
+  if (logs.length) { await substituirDados_(ABA.LOG, logs); resumo.push(logs.length + ' registros de histórico'); }
+  EMP.cfg = null;
+  return { resumo: 'Importados: ' + resumo.join(', ') + '. As fotos e o logo ficam na conta antiga: reenvie em Equipe → "Selecionar fotos" e em Ajustes → Empresa. A equipe (usuários) desta empresa foi mantida.' };
+};
