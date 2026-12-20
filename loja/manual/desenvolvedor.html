@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Guia do desenvolvedor – liberar contas | Aniversariantes</title>
+<link rel="icon" href="../icones/icone-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<link rel="stylesheet" href="manual.css">
+<style>.topo{background:linear-gradient(135deg,#2B1E52,#4A3590)} .passo>h2 .num{background:#4A3590}</style>
+</head>
+<body>
+<header class="topo"><div class="dentro">
+  <a class="voltar" href="../"><i class="fa-solid fa-arrow-left"></i> Voltar ao app</a><br>
+  <span class="selo">SÓ PARA O DESENVOLVEDOR</span>
+  <h1>Como liberar uma conta (1 minuto)</h1>
+  <p>O cliente envia o pedido pelo app. Você recebe uma mensagem com um link, toca nele e libera.</p>
+</div></header>
+<main>
+  <section class="passo" style="margin-top:24px">
+    <h2><span class="num">1</span> Abrir o link do pedido</h2>
+    <div class="par">
+      <div>
+        <p>O pedido chega no seu WhatsApp (ou e-mail) com nome, empresa, cidade, WhatsApp e e-mail do cliente, e termina com <b>"Para liberar, toque aqui"</b> e um link.</p>
+        <ol class="acoes">
+          <li>Toque no link. O app abre na tela <b>Pedido de liberação</b>.</li>
+          <li>Toque em <b>Entrar com Google</b> e use a conta do desenvolvedor (<b>adiltonandreapps@gmail.com</b>). Se você já estiver conectado nesse aparelho, o painel abre direto.</li>
+        </ol>
+        <div class="caixa atencao"><i class="fa-solid fa-lock"></i><div>Só a conta do desenvolvedor consegue abrir o painel. Qualquer outra conta que tocar no link volta para a tela normal.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/dev-01-link.png" alt="Tela pedido de liberação"></figure>
+    </div>
+  </section>
+  <section class="passo">
+    <h2><span class="num">2</span> Conferir e liberar</h2>
+    <div class="par inv">
+      <figure class="tela"><img src="img/dev-02-pedido.png" alt="Formulário preenchido com o pedido"></figure>
+      <div>
+        <p>O formulário já vem <b>preenchido com os dados do pedido</b>. Ajuste se quiser:</p>
+        <ul class="acoes">
+          <li><b>Pode criar até</b>: quantas empresas essa conta pode cadastrar (padrão 1).</li>
+          <li><b>Válido até</b>: data de vencimento (deixe vazio para não vencer). Útil para planos mensais ou anuais.</li>
+        </ul>
+        <p>Toque em <span class="btn-ex verde"><i class="fa-solid fa-check"></i> Liberar</span>.</p>
+      </div>
+    </div>
+  </section>
+  <section class="passo">
+    <h2><span class="num">3</span> Avisar o cliente</h2>
+    <div class="par">
+      <div>
+        <p>Aparece <b>Conta liberada!</b>. Toque em <span class="btn-ex verde"><i class="fa-brands fa-whatsapp"></i> Avisar o cliente pelo WhatsApp</span>: a mensagem já vai pronta, com o link do app e do Manual 2.</p>
+        <p>Se a tela de pedido do cliente estiver aberta, ela muda sozinha em até 30 segundos.</p>
+      </div>
+      <figure class="tela recorte"><img src="img/dev-03-liberado.png" alt="Conta liberada"></figure>
+    </div>
+  </section>
+  <section class="passo">
+    <h2><span class="num">4</span> Painel: bloquear, renovar, remover</h2>
+    <div class="par inv">
+      <figure class="tela"><img src="img/dev-04-painel.png" alt="Painel do desenvolvedor"></figure>
+      <div>
+        <p>Para abrir o painel sem um pedido: entre no app com a sua conta e toque no <b>escudinho discreto</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i> no canto da tela de empresas, ou em <i>Minha conta</i>.</p>
+        <ul class="acoes">
+          <li><b>Editar</b>: muda o limite, o vencimento ou a situação.</li>
+          <li><b>Avisar</b>: reenvia o aviso de liberação pelo WhatsApp.</li>
+          <li><b>Bloquear</b>: as empresas desse cliente deixam de abrir para toda a equipe dele. Os dados continuam no Drive do cliente.</li>
+          <li><b>Liberar conta</b>: libera alguém manualmente, sem pedido.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="rodape"><div class="dentro">Aniversariantes · Guia do desenvolvedor</div></footer>
+</body>
+</html>

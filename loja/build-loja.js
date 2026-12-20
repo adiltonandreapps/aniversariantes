@@ -101,5 +101,12 @@ fs.readdirSync(path.join(LOJA, 'icones')).forEach(f => fs.copyFileSync(path.join
 const versao = new Date().toISOString().replace(/\D/g, '').slice(0, 12);
 fs.writeFileSync(path.join(SAIDA, 'sw.js'), lerLoja('sw.template.js').replace('__VERSAO__', versao));
 fs.writeFileSync(path.join(SAIDA, 'privacidade.html'), lerLoja('privacidade.html'));
+// Manuais (páginas + prints)
+function copiarPasta(de, para) {
+  fs.rmSync(para, { recursive: true, force: true });
+  fs.mkdirSync(para, { recursive: true });
+  fs.readdirSync(de, { withFileTypes: true }).forEach(e => e.isDirectory() ? copiarPasta(path.join(de, e.name), path.join(para, e.name)) : fs.copyFileSync(path.join(de, e.name), path.join(para, e.name)));
+}
+if (fs.existsSync(path.join(LOJA, 'manual'))) copiarPasta(path.join(LOJA, 'manual'), path.join(SAIDA, 'manual'));
 
 console.log('Versão online gerada em docs/ (' + Math.round(html.length / 1024) + ' KB, versão ' + versao + ')');

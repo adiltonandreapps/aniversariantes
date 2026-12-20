@@ -6,3 +6,20 @@
 .cartao-login label { text-align: left; }
 #btnGoogle { font-size: .95rem; }
 .cartao-login .carregando { padding: 20px; }
+
+/* Ícone discreto do desenvolvedor */
+.dev-icone { position: absolute; right: 12px; bottom: 10px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: #B8C0D0; cursor: pointer; font-size: .85rem; opacity: .55; }
+.dev-icone:hover { opacity: 1; color: #3B2A6B; background: #F0EDF8; }
+.cartao-login { position: relative; }
+/* Links dos manuais */
+.links-ajuda { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.links-ajuda a { display: flex; align-items: center; gap: 8px; text-decoration: none; font-size: .8rem; font-weight: 600; color: var(--azul2); background: #EEF4FF; border: 1px solid #D4E2FB; border-radius: 10px; padding: 9px 12px; text-align: left; }
+.links-ajuda a.on { background: var(--azul2); color: #fff; border-color: var(--azul2); }
+/* Pedido de liberação */
+.passos-mini { display: flex; gap: 6px; justify-content: center; }
+.passos-mini span { font-size: .68rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #EEF0F5; color: #9AA5BC; }
+.passos-mini span.on { background: #DDF7E6; color: #11793F; }
+.aguardando { display: flex; gap: 10px; align-items: center; background: #FFF6D9; border: 1px solid #F5DE95; color: #6B5200; border-radius: 12px; padding: 10px 12px; font-size: .78rem; text-align: left; }
+.aguardando .spin { width: 20px; height: 20px; margin: 0; flex-shrink: 0; }
+.sol-mais summary { font-size: .78rem; color: var(--azul2); font-weight: 600; cursor: pointer; text-align: left; }
+#btnAjuda { white-space: nowrap; }

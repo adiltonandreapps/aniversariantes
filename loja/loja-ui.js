@@ -115,6 +115,37 @@ async function escolherNoDrive(tipo) {
   });
 }
 
+/* ---------------- Manuais / Ajuda ---------------- */
+const MANUAIS = {
+  liberacao: { arq: 'manual/liberacao.html', titulo: 'Manual 1 – Como pedir a liberação', icone: 'fa-paper-plane' },
+  uso: { arq: 'manual/uso.html', titulo: 'Manual 2 – Como usar o app', icone: 'fa-book-open' }
+};
+function linksAjuda(destaque) {
+  return '<div class="links-ajuda">' + Object.keys(MANUAIS).map(k =>
+    '<a href="' + MANUAIS[k].arq + '" target="_blank" rel="noopener" class="' + (k === destaque ? 'on' : '') + '"><i class="fa-solid ' + MANUAIS[k].icone + '"></i> ' + MANUAIS[k].titulo + '</a>').join('') + '</div>';
+}
+function ligarAjuda() { }
+function abrirAjuda() {
+  abrirModal('Ajuda', '<p class="dica">Os manuais mostram cada tela, passo a passo.</p>' + linksAjuda() +
+    '<p class="dica" style="margin-top:14px">Dúvidas? Fale com o desenvolvedor' + (CFG_LOJA.DEV_CONTATO ? ': ' + esc(CFG_LOJA.DEV_CONTATO) : '') + '.</p>');
+}
+function instalarBotaoAjuda() {
+  if ($('#btnAjuda')) return;
+  const b = document.createElement('button');
+  b.id = 'btnAjuda'; b.className = 'usuario-btn'; b.title = 'Ajuda e manuais';
+  b.innerHTML = '<i class="fa-solid fa-circle-question"></i> Ajuda';
+  b.onclick = abrirAjuda;
+  document.querySelector('.topo-dir').prepend(b);
+}
+
+/* Texto de ajuda da aba Usuários (versão online: conta Google + PIN) */
+function ajustarTextoUsuarios() {
+  const d = document.querySelector('#pUsuarios .dica');
+  document.querySelectorAll('.dica').forEach(x => { if (/Envio automático ou/.test(x.innerHTML)) x.innerHTML = x.innerHTML.replace('Mensagens, Envio automático ou WhatsApp', 'Mensagens ou WhatsApp'); });
+  if (d && /redefinir a senha/.test(d.innerHTML)) d.innerHTML = 'Cada pessoa da equipe entra com a <b>própria conta Google</b> e um <b>PIN</b>. Use os botões para <b>editar</b>, <b>pedir PIN novo</b>, <b>bloquear/liberar</b> (interruptor) ou <b>remover</b>.<br><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.';
+}
+new MutationObserver(ajustarTextoUsuarios).observe(document.documentElement, { childList: true, subtree: true });
+
 /* ---------------- Telas de entrada (usam a seção #tela-login) ---------------- */
 function telaEntrada(html) {
   mostrarTela('login');
@@ -135,7 +166,8 @@ function telaInicio(aviso) {
     '<h2>Aniversariantes</h2>' +
     '<p class="sub">Mensagens e cartões de aniversário para a sua equipe, com a foto de cada pessoa.</p>' +
     '<button class="btn btn-prim" id="btnGoogle" style="padding:13px"><i class="fa-brands fa-google"></i> Entrar com Google</button>' +
-    '<p class="sub" style="font-size:.74rem;text-align:left;line-height:1.5"><i class="fa-solid fa-lock"></i> Os dados da sua empresa ficam <b>no seu Google Drive</b>, numa pasta que você escolhe. O app só acessa os arquivos que ele mesmo cria ou que você escolher.</p>');
+    '<p class="sub" style="font-size:.74rem;text-align:left;line-height:1.5"><i class="fa-solid fa-lock"></i> Os dados da sua empresa ficam <b>no seu Google Drive</b>, numa pasta que você escolhe. O app só acessa os arquivos que ele mesmo cria ou que você escolher.</p>' +
+    linksAjuda());
   if (aviso) toast(aviso, 'aviso');
   $('#btnGoogle').onclick = e => ocupado(e.currentTarget, async () => {
     try {
@@ -166,13 +198,15 @@ async function telaEmpresas(forcarLista) {
     '<p class="sub">' + esc(conta && conta.email) + '</p>' +
     (lista.length ? '<label style="text-align:left">Suas empresas</label>' + lista.map(e =>
       '<button class="linha" data-emp="' + esc(e.id) + '" style="width:100%;text-align:left"><i class="fa-solid fa-building"></i><div class="info"><b>' + esc(e.nome) + '</b><small>' + esc(e.dono) + '</small></div><i class="fa-solid fa-chevron-right"></i></button>').join('') : '') +
-    (dev ? '<button class="btn btn-prim" id="btnDev" style="background:#3B2A6B"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</button>' : '') +
+
     (podeCriar ? '<button class="btn btn-prim" id="btnNovaEmp"><i class="fa-solid fa-plus"></i> Cadastrar ' + (lista.length ? 'outra' : 'a minha') + ' empresa</button>'
       : lic.ok ? '<p class="sub" style="font-size:.75rem">Sua liberação permite até ' + lic.limite + ' empresa(s). Para cadastrar outra, fale com o desenvolvedor.</p>'
       : '<button class="btn btn-sec" id="btnPedir"><i class="fa-solid fa-user-lock"></i> Solicitar liberação para cadastrar empresa</button>') +
     '<button class="btn btn-sec" id="btnEntrarEmp"><i class="fa-solid fa-user-group"></i> Entrar numa empresa que compartilharam comigo</button>' +
     '<p class="sub" style="font-size:.72rem;text-align:left">Foi convidado(a) pela sua empresa? Use o segundo botão e escolha a planilha <b>"Aniversariantes – nome da empresa"</b> que foi compartilhada com você.</p>' +
-    '<button class="btn btn-sec btn-peq" id="btnOutraConta"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>');
+    linksAjuda() +
+    '<button class="btn btn-sec btn-peq" id="btnOutraConta"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>' +
+    (dev ? '<button class="dev-icone" id="btnDev" title="Desenvolvedor" aria-label="Desenvolvedor"><i class="fa-solid fa-shield-halved"></i></button>' : ''));
   document.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => abrirEmpresa(b.dataset.emp));
   if ($('#btnNovaEmp')) $('#btnNovaEmp').onclick = () => mostrarSetup();
   if ($('#btnPedir')) $('#btnPedir').onclick = () => telaSolicitar(lic);
@@ -237,7 +271,8 @@ function telaPin(aviso) {
     '<button class="btn btn-prim" id="btnPin"><i class="fa-solid fa-unlock"></i> Entrar</button>' +
     '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
     '<button class="btn btn-sec btn-peq" id="btnEsqueci">Esqueci o PIN</button>' +
-    '<button class="btn btn-sec btn-peq" id="btnTrocarEmp">Trocar de empresa / conta</button></div>');
+    '<button class="btn btn-sec btn-peq" id="btnTrocarEmp">Trocar de empresa / conta</button></div>' +
+    '<a class="sub" href="manual/uso.html" target="_blank" rel="noopener" style="font-size:.75rem"><i class="fa-solid fa-circle-question"></i> Manual do app</a>');
   if (aviso) toast(aviso);
   setTimeout(() => $('#pinEntrar') && $('#pinEntrar').focus(), 60);
   const entrar = async () => {
@@ -319,41 +354,76 @@ const TEXTO_MOTIVO = {
   SEM_CONFIG: 'O app ainda está sendo configurado pelo desenvolvedor.'
 };
 
+let vigiaLiberacao = null;
 function telaSolicitar(lic) {
   const conta = LS.ler('conta') || {};
   const c = CFG_LOJA;
-  telaEntrada('<i class="fa-solid fa-user-lock fa-2x" style="color:var(--azul2)"></i>' +
-    '<h2>Solicitar liberação</h2>' +
-    '<p class="sub">' + esc(TEXTO_MOTIVO[lic.motivo] || TEXTO_MOTIVO.NAO_LIBERADO) + (lic.validade ? ' (validade: ' + esc(lic.validade.split('-').reverse().join('/')) + ')' : '') + '</p>' +
-    '<p class="sub" style="font-size:.78rem">Conta: <b>' + esc(conta.email || G.email) + '</b></p>' +
-    '<input id="solNome" placeholder="Seu nome" value="' + esc(conta.nome || '') + '">' +
-    '<input id="solEmpresa" placeholder="Nome da empresa / instituição">' +
-    '<input id="solCidade" placeholder="Cidade – UF">' +
-    '<input id="solFone" inputmode="tel" placeholder="Seu WhatsApp (opcional)">' +
-    (c.DEV_WHATSAPP ? '<button class="btn btn-whats" id="solWhats"><i class="fa-brands fa-whatsapp"></i> Pedir liberação pelo WhatsApp</button>' : '') +
-    (c.DEV_CONTATO ? '<button class="btn btn-sec" id="solEmail"><i class="fa-solid fa-envelope"></i> Pedir liberação por e-mail</button>' : '') +
-    '<button class="btn btn-prim" id="solVerificar"><i class="fa-solid fa-rotate"></i> Já fui liberado(a): verificar</button>' +
-    '<p class="sub" style="font-size:.72rem">Foi convidado(a) por uma empresa que já usa o app? Use <b>"Entrar numa empresa que compartilharam comigo"</b>.</p>' +
-    '<button class="btn btn-sec btn-peq" id="solCompart"><i class="fa-solid fa-user-group"></i> Entrar numa empresa que compartilharam comigo</button>' +
+  const salvo = LS.ler('pedido') || {};
+  clearInterval(vigiaLiberacao);
+  const jaEnviou = salvo.enviadoEm && salvo.email === conta.email;
+  telaEntrada('<i class="fa-solid fa-paper-plane fa-2x" style="color:var(--azul2)"></i>' +
+    '<h2>' + (lic.motivo === 'BLOQUEADO' ? 'Acesso suspenso' : lic.motivo === 'VENCIDO' ? 'Liberação vencida' : 'Peça a liberação do app') + '</h2>' +
+    '<p class="sub">' + esc(TEXTO_MOTIVO[lic.motivo] || TEXTO_MOTIVO.NAO_LIBERADO) + ' É rápido: preencha e toque em <b>Enviar pedido</b>.</p>' +
+    '<div class="passos-mini"><span class="on">1 Preencher</span><span class="' + (jaEnviou ? 'on' : '') + '">2 Enviar</span><span>3 Liberado</span></div>' +
+    '<label>Seu nome</label><input id="solNome" value="' + esc(salvo.nome || conta.nome || '') + '">' +
+    '<label>Nome da empresa / instituição *</label><input id="solEmpresa" value="' + esc(salvo.empresa || '') + '" placeholder="Ex.: Prefeitura de Exemplo">' +
+    '<label>Cidade – UF *</label><input id="solCidade" value="' + esc(salvo.cidade || '') + '" placeholder="Ex.: Ji-Paraná – RO">' +
+    '<label>Seu WhatsApp *</label><input id="solFone" inputmode="tel" value="' + esc(salvo.whatsapp || '') + '" placeholder="69 99999-9999">' +
+    '<p class="campo-dica" style="text-align:left">Conta Google que será liberada: <b>' + esc(conta.email || G.email) + '</b></p>' +
+    '<button class="btn btn-whats" id="solEnviar" style="padding:14px;font-size:.95rem"><i class="fa-' + (c.DEV_WHATSAPP ? 'brands fa-whatsapp' : 'solid fa-envelope') + '"></i> Enviar pedido</button>' +
+    (c.DEV_WHATSAPP && c.DEV_CONTATO ? '<button class="btn btn-sec btn-peq" id="solEmail"><i class="fa-solid fa-envelope"></i> Prefiro enviar por e-mail</button>' : '') +
+    '<div id="solStatus">' + (jaEnviou ? '<div class="aguardando"><div class="spin"></div><span>Pedido enviado em ' + esc(salvo.enviadoEm) + '. Assim que for liberado, esta tela muda sozinha.</span></div>' : '') + '</div>' +
+    '<button class="btn btn-sec" id="solVerificar"><i class="fa-solid fa-rotate"></i> Já fui liberado(a): verificar</button>' +
+    '<details class="sol-mais"><summary>Fui convidado(a) por uma empresa</summary><p class="sub" style="font-size:.75rem">Se a sua empresa já usa o app e o administrador adicionou o seu e-mail, você não precisa de liberação:</p>' +
+    '<button class="btn btn-sec btn-peq" id="solCompart"><i class="fa-solid fa-user-group"></i> Entrar na empresa que me convidou</button></details>' +
+    linksAjuda('liberacao') +
     '<button class="btn btn-sec btn-peq" id="solOutra"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>');
-  const texto = () => 'Olá! Quero usar o app *Aniversariantes*.\n\n' +
-    'Nome: ' + $('#solNome').value + '\nEmpresa: ' + $('#solEmpresa').value + '\nCidade: ' + $('#solCidade').value +
-    '\nWhatsApp: ' + $('#solFone').value + '\nConta Google: ' + (conta.email || G.email);
-  const conferir = () => { if (!$('#solEmpresa').value.trim()) { toast('Informe o nome da empresa.', 'aviso'); return false; } return true; };
-  if ($('#solWhats')) $('#solWhats').onclick = () => { if (conferir()) { abrir('https://wa.me/' + c.DEV_WHATSAPP.replace(/\D/g, '') + '?text=' + encodeURIComponent(texto())); toast('Pedido pronto no WhatsApp. É só enviar. Assim que o desenvolvedor liberar, toque em "verificar".', 'ok'); } };
-  if ($('#solEmail')) $('#solEmail').onclick = () => { if (conferir()) { location.href = 'mailto:' + c.DEV_CONTATO + '?subject=' + encodeURIComponent('Liberação do app Aniversariantes – ' + $('#solEmpresa').value) + '&body=' + encodeURIComponent(texto().replace(/\*/g, '')); toast('Pedido pronto no seu e-mail. É só enviar.', 'ok'); } };
-  $('#solVerificar').onclick = e => ocupado(e.currentTarget, async () => {
+
+  const dados = () => ({ nome: $('#solNome').value.trim(), empresa: $('#solEmpresa').value.trim(), cidade: $('#solCidade').value.trim(), whatsapp: $('#solFone').value.trim(), email: conta.email || G.email });
+  const valido = d => {
+    if (!d.empresa) { toast('Informe o nome da empresa.', 'aviso'); $('#solEmpresa').focus(); return false; }
+    if (!d.cidade) { toast('Informe a cidade.', 'aviso'); $('#solCidade').focus(); return false; }
+    if (d.whatsapp.replace(/\D/g, '').length < 10) { toast('Informe o seu WhatsApp com DDD, para o desenvolvedor avisar quando liberar.', 'aviso'); $('#solFone').focus(); return false; }
+    return true;
+  };
+  const texto = (d, comLink) => 'Olá! Quero usar o app *Aniversariantes*.\n\n' +
+    '👤 ' + d.nome + '\n🏢 ' + d.empresa + '\n📍 ' + d.cidade + '\n📱 ' + d.whatsapp + '\n✉️ ' + d.email +
+    (comLink ? '\n\nPara liberar, toque aqui:\n' + linkLiberacao_({ e: d.email, n: d.nome, emp: d.empresa, c: d.cidade, w: d.whatsapp }) : '');
+  const registrar = d => {
+    LS.gravar('pedido', Object.assign(d, { enviadoEm: new Date().toLocaleString('pt-BR').slice(0, 17) }));
+    $('#solStatus').innerHTML = '<div class="aguardando"><div class="spin"></div><span>Pedido enviado! Assim que o desenvolvedor liberar, esta tela muda sozinha. Pode fechar o app e voltar depois.</span></div>';
+    document.querySelectorAll('.passos-mini span')[1].classList.add('on');
+    vigiar();
+  };
+  const porEmail = d => { location.href = 'mailto:' + c.DEV_CONTATO + '?subject=' + encodeURIComponent('Liberação do app Aniversariantes – ' + d.empresa) + '&body=' + encodeURIComponent(texto(d, true).replace(/\*/g, '')); };
+  $('#solEnviar').onclick = () => {
+    const d = dados(); if (!valido(d)) return;
+    if (c.DEV_WHATSAPP) abrir('https://wa.me/' + c.DEV_WHATSAPP.replace(/\D/g, '') + '?text=' + encodeURIComponent(texto(d, true)));
+    else porEmail(d);
+    registrar(d);
+    toast('Seu pedido está pronto. É só tocar em enviar no ' + (c.DEV_WHATSAPP ? 'WhatsApp' : 'e-mail') + '.', 'ok');
+  };
+  if ($('#solEmail')) $('#solEmail').onclick = () => { const d = dados(); if (!valido(d)) return; porEmail(d); registrar(d); };
+  const verificar = async (silencioso) => {
     try {
       await garantirToken();
       const l = await situacaoLicenca_(conta.email || G.email, true);
-      if (l.ok) { toast('Conta liberada! Agora você pode cadastrar a sua empresa.', 'ok'); telaEmpresas(true); }
-      else toast(TEXTO_MOTIVO[l.motivo] || 'Ainda não liberada.', 'aviso');
-    } catch (er) { toast(msgErro(er), 'erro'); }
-  });
+      if (l.ok) {
+        clearInterval(vigiaLiberacao); LS.apagar('pedido');
+        document.querySelectorAll('.passos-mini span').forEach(x => x.classList.add('on'));
+        toast('Sua conta foi liberada! Agora cadastre a sua empresa.', 'ok');
+        setTimeout(() => telaEmpresas(true), 900);
+      } else if (!silencioso) toast(TEXTO_MOTIVO[l.motivo] || 'Ainda não foi liberada. Aguarde o desenvolvedor.', 'aviso');
+    } catch (er) { if (!silencioso) toast(msgErro(er), 'erro'); }
+  };
+  const vigiar = () => { clearInterval(vigiaLiberacao); vigiaLiberacao = setInterval(() => { if (!$('#solStatus')) return clearInterval(vigiaLiberacao); verificar(true); }, 30000); };
+  if (jaEnviou) vigiar();
+  $('#solVerificar').onclick = e => ocupado(e.currentTarget, () => verificar(false));
   $('#solCompart').onclick = e => ocupado(e.currentTarget, async () => {
     try { const doc = await escolherNoDrive('planilha'); if (doc) await abrirEmpresa(doc.id); } catch (er) { toast(msgErro(er), 'erro'); }
   });
-  $('#solOutra').onclick = trocarContaGoogle;
+  $('#solOutra').onclick = () => { clearInterval(vigiaLiberacao); trocarContaGoogle(); };
+  ligarAjuda();
 }
 
 function telaSuspensa(motivo) {
@@ -406,14 +476,16 @@ async function painelDev() {
       const l = r.lista.filter(x => !q || normalizar([x.email, x.nome, x.obs].join(' ')).includes(q));
       $('#devLista').innerHTML = l.length ? l.map(x =>
         '<div class="usuario-item' + (x.status === 'ATIVO' ? '' : ' inativo') + '"><div class="usuario-cab"><div class="avatar">' + esc(iniciais(x.nome || x.email)) + '</div>' +
-        '<div class="info"><b>' + esc(x.nome || x.email) + '</b><small>' + esc(x.email) + '</small><small>' + esc(x.obs || '') +
+        '<div class="info"><b>' + esc(x.nome || x.email) + '</b><small>' + esc(x.email) + (x.whatsapp ? ' · 📱 ' + esc(x.whatsapp) : '') + '</small><small>' + esc(x.obs || '') +
         ' · até ' + x.limite + ' empresa(s)' + (x.validade ? ' · válido até ' + esc(x.validade.split('-').reverse().join('/')) : '') + '</small></div>' +
         '<span class="chip ' + (x.status === 'ATIVO' ? 'ok' : 'erro') + '">' + (x.status === 'ATIVO' ? 'Liberado' : 'Bloqueado') + '</span></div>' +
         '<div class="usuario-acoes"><button class="btn btn-sec btn-peq" data-dev-ed="' + esc(x.email) + '"><i class="fa-solid fa-pen"></i> Editar</button>' +
+        (x.status === 'ATIVO' ? '<button class="btn btn-sec btn-peq" data-dev-av="' + esc(x.email) + '"><i class="fa-brands fa-whatsapp"></i> Avisar</button>' : '') +
         '<button class="btn ' + (x.status === 'ATIVO' ? 'btn-perigo' : 'btn-sec') + ' btn-peq" data-dev-bl="' + esc(x.email) + '">' + (x.status === 'ATIVO' ? '<i class="fa-solid fa-ban"></i> Bloquear' : '<i class="fa-solid fa-check"></i> Liberar de novo') + '</button>' +
         '<button class="btn btn-perigo btn-peq" data-dev-ex="' + esc(x.email) + '"><i class="fa-solid fa-trash"></i> Remover</button></div></div>').join('')
         : '<div class="vazio"><i class="fa-solid fa-inbox"></i>Nenhuma conta liberada ainda. Quando alguém pedir liberação, clique em <b>Liberar conta</b>.</div>';
       $('#devLista').querySelectorAll('[data-dev-ed]').forEach(b => b.onclick = () => formDev(r.lista.find(x => x.email === b.dataset.devEd)));
+      $('#devLista').querySelectorAll('[data-dev-av]').forEach(b => b.onclick = () => avisoLiberado(r.lista.find(x => x.email === b.dataset.devAv)));
       $('#devLista').querySelectorAll('[data-dev-bl]').forEach(b => b.onclick = async () => {
         const x = r.lista.find(y => y.email === b.dataset.devBl); const bloquear = x.status === 'ATIVO';
         if (bloquear && !await confirmar('Bloquear ' + x.email + '?', 'As empresas desta conta deixam de abrir para todos da equipe até você liberar de novo. Nenhum dado é apagado.', 'Bloquear', true)) return;
@@ -428,31 +500,57 @@ async function painelDev() {
     $('#devBusca').oninput = desenhar;
     $('#devNovo').onclick = () => formDev(null);
     $('#devVoltar').onclick = () => { if (SESSAO.ok) iniciar(); else telaEmpresas(true); };
+    const pedido = lerPedidoDoLink_();
+    if (pedido) {
+      const ja = r.lista.find(x => x.email === String(pedido.e || '').toLowerCase());
+      formDev(ja || null, pedido);
+    }
     if ($('#devCopiar')) $('#devCopiar').onclick = () => { copiarTexto(r.ids.publico); toast('ID copiado. Cole em LICENCAS_ID no config-loja.js.', 'ok'); };
   } catch (e) { box.innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>'; }
 }
 
-function formDev(x) {
+function formDev(x, pedido) {
   const novo = !x;
   x = x || { status: 'ATIVO', limite: 1 };
-  abrirModal(novo ? 'Liberar conta' : 'Editar liberação',
-    '<p class="dica">Informe a <b>conta Google</b> que pediu a liberação. Ela poderá cadastrar até o número de empresas definido.</p>' +
+  if (pedido) x = Object.assign({}, x, { email: pedido.e || x.email, nome: pedido.n || x.nome, obs: [pedido.emp, pedido.c].filter(Boolean).join(' – ') || x.obs, whatsapp: pedido.w || x.whatsapp });
+  abrirModal(novo ? (pedido ? 'Pedido de liberação' : 'Liberar conta') : 'Editar liberação',
+    (pedido ? '<p class="dica"><i class="fa-solid fa-envelope-open-text"></i> Dados vindos do pedido. Confira e toque em <b>Liberar</b>.</p>' : '<p class="dica">Informe a <b>conta Google</b> que pediu a liberação.</p>') +
     '<label>E-mail Google <span class="obrig">*</span></label><input id="dvEmail" type="email" autocapitalize="none" value="' + esc(x.email || '') + '"' + (novo ? '' : ' disabled') + ' placeholder="cliente@gmail.com">' +
-    '<label>Nome</label><input id="dvNome" value="' + esc(x.nome || '') + '">' +
-    '<label>Empresa / observação</label><input id="dvObs" value="' + esc(x.obs || '') + '" placeholder="Ex.: Prefeitura de Ji-Paraná – plano anual">' +
+    '<div class="grade2"><div><label>Nome</label><input id="dvNome" value="' + esc(x.nome || '') + '"></div>' +
+    '<div><label>WhatsApp do cliente</label><input id="dvWhats" inputmode="tel" value="' + esc(x.whatsapp || '') + '"></div></div>' +
+    '<label>Empresa / observação</label><input id="dvObs" value="' + esc(x.obs || '') + '" placeholder="Ex.: Prefeitura de Exemplo – plano anual">' +
     '<div class="grade2"><div><label>Pode criar até</label><input id="dvLimite" type="number" min="1" max="99" value="' + esc(x.limite) + '"><div class="campo-dica">empresa(s)</div></div>' +
     '<div><label>Válido até (opcional)</label><input id="dvValidade" type="date" value="' + esc(x.validade || '') + '"><div class="campo-dica">Vazio = sem vencimento</div></div></div>' +
-    '<label>Situação</label><select id="dvStatus"><option value="ATIVO"' + (x.status === 'ATIVO' ? ' selected' : '') + '>Liberado</option><option value="BLOQUEADO"' + (x.status === 'BLOQUEADO' ? ' selected' : '') + '>Bloqueado</option></select>' +
+    (novo ? '<input type="hidden" id="dvStatus" value="ATIVO">' : '<label>Situação</label><select id="dvStatus"><option value="ATIVO"' + (x.status === 'ATIVO' ? ' selected' : '') + '>Liberado</option><option value="BLOQUEADO"' + (x.status === 'BLOQUEADO' ? ' selected' : '') + '>Bloqueado</option></select>') +
     '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="dvCancelar">Cancelar</button>' +
-    '<button class="btn btn-prim" id="dvSalvar" style="flex:1"><i class="fa-solid fa-check"></i> ' + (novo ? 'Liberar' : 'Salvar') + '</button></div>');
+    '<button class="btn btn-whats" id="dvSalvar" style="flex:1;padding:13px"><i class="fa-solid fa-check"></i> ' + (novo ? 'Liberar' : 'Salvar') + '</button></div>');
   $('#dvCancelar').onclick = fecharModal;
   $('#dvSalvar').onclick = e => ocupado(e.currentTarget, async () => {
     try {
-      const r = await devSalvar_({ email: $('#dvEmail').value, nome: $('#dvNome').value, obs: $('#dvObs').value, limite: $('#dvLimite').value, validade: $('#dvValidade').value, status: $('#dvStatus').value });
-      toast(r.novo ? 'Conta liberada! Avise o cliente para abrir o app e tocar em "Já fui liberado(a)".' : 'Liberação atualizada.', 'ok');
-      fecharModal(); painelDev();
+      const d = { email: $('#dvEmail').value, nome: $('#dvNome').value, whatsapp: $('#dvWhats').value, obs: $('#dvObs').value, limite: $('#dvLimite').value, validade: $('#dvValidade').value, status: $('#dvStatus').value };
+      const r = await devSalvar_(d);
+      if (pedido) history.replaceState(null, '', location.pathname);
+      if (r.novo || pedido) return avisoLiberado(d);
+      toast('Liberação atualizada.', 'ok'); fecharModal(); painelDev();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
+}
+
+/** Depois de liberar: um toque para avisar o cliente. */
+function avisoLiberado(d) {
+  const link = location.origin + location.pathname;
+  const msg = 'Olá' + (d.nome ? ', ' + d.nome.split(' ')[0] : '') + '! ✅ Sua conta (' + d.email + ') foi *liberada* no app *Aniversariantes*.\n\n' +
+    'Abra ' + link + ' , entre com o Google e cadastre a sua empresa.\nManual: ' + link + 'manual/uso.html';
+  const fone = String(d.whatsapp || '').replace(/\D/g, '');
+  abrirModal('Conta liberada!', '<div style="text-align:center"><i class="fa-solid fa-circle-check fa-3x" style="color:#22A55A"></i>' +
+    '<p><b>' + esc(d.email) + '</b> já pode cadastrar ' + (parseInt(d.limite, 10) > 1 ? 'até ' + esc(d.limite) + ' empresas' : '1 empresa') + '.</p>' +
+    '<p class="sub">Se a tela de pedido do cliente estiver aberta, ela muda sozinha em até 30 segundos.</p></div>' +
+    (fone ? '<button class="btn btn-whats" id="avWhats" style="width:100%;padding:13px"><i class="fa-brands fa-whatsapp"></i> Avisar o cliente pelo WhatsApp</button>' : '') +
+    '<button class="btn btn-sec" id="avEmail" style="width:100%;margin-top:8px"><i class="fa-solid fa-envelope"></i> Avisar por e-mail</button>' +
+    '<button class="btn btn-sec" id="avFechar" style="width:100%;margin-top:8px">Fechar</button>');
+  if ($('#avWhats')) $('#avWhats').onclick = () => abrir('https://wa.me/' + (fone.length <= 11 ? '55' + fone : fone) + '?text=' + encodeURIComponent(msg));
+  $('#avEmail').onclick = () => { location.href = 'mailto:' + d.email + '?subject=' + encodeURIComponent('Sua conta no Aniversariantes foi liberada') + '&body=' + encodeURIComponent(msg.replace(/\*/g, '')); };
+  $('#avFechar').onclick = () => { fecharModal(); painelDev(); };
 }
 
 /* ---------------- Cadastro da empresa (substitui o "Primeiro acesso") ---------------- */
@@ -522,14 +620,17 @@ minhaConta = function () {
   abrirModal('Minha conta',
     '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub">' + esc(EU.usuario) + '</span></p>' +
     (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar equipe</button>' : '') +
-    (ehDesenvolvedor_(G.email) ? '<button class="btn btn-prim" id="mDev" style="width:100%;margin-top:8px;background:#3B2A6B"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</button>' : '') +
+
     '<h4 class="sec">Trocar PIN</h4>' +
     '<div class="grade2"><div><label>PIN atual</label>' + campoPin('mAtual', '••••') + '</div><div><label>Novo PIN</label>' + campoPin('mNova', '••••') + '</div></div>' +
     '<button class="btn btn-sec" id="mSalvar" style="width:100%;margin-top:8px"><i class="fa-solid fa-key"></i> Salvar novo PIN</button>' +
     '<h4 class="sec">Sessão</h4>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sec" id="mBloquear"><i class="fa-solid fa-lock"></i> Bloquear app</button>' +
     '<button class="btn btn-sec" id="mEmpresa"><i class="fa-solid fa-building"></i> Trocar de empresa</button>' +
-    '<button class="btn btn-perigo" id="mSairGoogle"><i class="fa-solid fa-right-from-bracket"></i> Sair da conta Google</button></div>');
+    '<button class="btn btn-perigo" id="mSairGoogle"><i class="fa-solid fa-right-from-bracket"></i> Sair da conta Google</button></div>' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><a href="#" id="mAjuda" class="sub"><i class="fa-solid fa-circle-question"></i> Manuais do app</a>' +
+    (ehDesenvolvedor_(G.email) ? '<button class="dev-icone" id="mDev" title="Desenvolvedor" aria-label="Desenvolvedor" style="position:static"><i class="fa-solid fa-shield-halved"></i></button>' : '') + '</div>');
+  $('#mAjuda').onclick = e => { e.preventDefault(); abrirAjuda(); };
   if ($('#mUsuarios')) $('#mUsuarios').onclick = () => irParaAjustes('usuarios');
   if ($('#mDev')) $('#mDev').onclick = () => painelDev();
   $('#mBloquear').onclick = sair;
@@ -666,8 +767,26 @@ boot = async function () {
   }
   try { await iniciarGoogle(); }
   catch (e) { $('#tela-carregando').innerHTML = '<div class="vazio"><i class="fa-solid fa-wifi"></i>' + esc(msgErro(e)) + '</div>'; return; }
+  instalarBotaoAjuda();
   const m = LS.ler('marca'); if (m) aplicarMarca(m);
   const conta = LS.ler('conta'), emp = LS.ler('emp');
+  // Link de pedido de liberação (chega para o desenvolvedor pelo WhatsApp/e-mail)
+  if (lerPedidoDoLink_()) {
+    if (conta && conta.email && ehDesenvolvedor_(conta.email) && tokenValido()) { G.email = conta.email; return painelDev(); }
+    telaEntrada('<i class="fa-solid fa-shield-halved fa-2x" style="color:#3B2A6B"></i><h2>Pedido de liberação</h2>' +
+      '<p class="sub">Entre com a conta do desenvolvedor para liberar este pedido.</p>' +
+      '<button class="btn btn-prim" id="btnGoogleDev"><i class="fa-brands fa-google"></i> Entrar com Google</button>');
+    $('#btnGoogleDev').onclick = e => ocupado(e.currentTarget, async () => {
+      try {
+        await pedirToken('select_account', CFG_LOJA.DEV_EMAIL);
+        const c = await contaGoogle_();
+        LS.gravar('conta', { email: c.email, nome: c.nome });
+        if (!ehDesenvolvedor_(c.email)) { history.replaceState(null, '', location.pathname); toast('Só o desenvolvedor abre pedidos de liberação.', 'erro'); return telaEmpresas(); }
+        painelDev();
+      } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+    return;
+  }
   if (conta && conta.email && emp && emp.id) { G.email = conta.email; G.nome = conta.nome; return telaPin(); }
   if (conta && conta.email && tokenValido()) { G.email = conta.email; return telaEmpresas(); }
   telaInicio();

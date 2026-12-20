@@ -94,7 +94,7 @@ Write-Host "  Codigo (GitHub): github.com/$($cfg.github)/$($cfg.repo)" -Foregrou
 # Arquivos que NUNCA vao para o GitHub
 $ignorar = @(".clasp.json", ".deploy-id", ".publicar.json", "backups/", "*.zip", "*.xlsx", "*.xls", "*.csv",
              "*.jpg", "*.jpeg", "*.png", "*.heic", "node_modules/", "Thumbs.db", "desktop.ini",
-             "!docs/icones/*.png", "!loja/icones/*.png")
+             "!docs/icones/*.png", "!loja/icones/*.png", "!docs/manual/img/*.png", "!loja/manual/img/*.png")
 SalvarSemBOM ".gitignore" (($ignorar -join "`n") + "`n")
 
 # ------------------------------------------------------------

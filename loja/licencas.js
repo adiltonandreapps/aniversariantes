@@ -12,7 +12,7 @@
  * ========================================================================== */
 
 const ABA_LIC = 'Licencas';
-const CAB_LIC_PRIV = ['Email', 'Nome', 'Empresa/Obs', 'Status', 'LimiteEmpresas', 'Validade', 'CriadoEm', 'AtualizadoEm', 'Hash'];
+const CAB_LIC_PRIV = ['Email', 'Nome', 'Empresa/Obs', 'Status', 'LimiteEmpresas', 'Validade', 'CriadoEm', 'AtualizadoEm', 'Hash', 'WhatsApp'];
 const CAB_LIC_PUB = ['Hash', 'Status', 'LimiteEmpresas', 'Validade', 'AtualizadoEm'];
 
 function ehDesenvolvedor_(email) {
@@ -106,7 +106,7 @@ async function devPrepararLicencas_() {
 }
 
 async function lerAbaDe_(id) {
-  const r = await gfetch(API.SHEETS + '/' + id + '/values/' + encodeURIComponent(ABA_LIC + '!A:I'));
+  const r = await gfetch(API.SHEETS + '/' + id + '/values/' + encodeURIComponent(ABA_LIC + '!A:J'));
   return r.values || [];
 }
 async function gravarLinhaDe_(id, linha, valores) {
@@ -125,11 +125,12 @@ async function devListar_() {
   exigirDev_();
   const ids = await devPrepararLicencas_();
   const v = await lerAbaDe_(ids.privado);
+  if (v[0] && v[0].length < CAB_LIC_PRIV.length) await gravarLinhaDe_(ids.privado, 1, CAB_LIC_PRIV);   // planilhas antigas: acrescenta colunas
   return {
     ids: ids,
     lista: v.slice(1).map((l, i) => ({
       linha: i + 2, email: String(l[0] || '').toLowerCase(), nome: l[1] || '', obs: l[2] || '', status: String(l[3] || 'ATIVO').toUpperCase(),
-      limite: parseInt(l[4], 10) || 1, validade: l[5] || '', criado: l[6] || '', atualizado: l[7] || ''
+      limite: parseInt(l[4], 10) || 1, validade: l[5] || '', criado: l[6] || '', atualizado: l[7] || '', whatsapp: l[9] || ''
     })).filter(x => x.email)
   };
 }
@@ -146,7 +147,7 @@ async function devSalvar_(d) {
   const h = await hashEmail_(email);
   const { ids, lista } = await devListar_();
   const atual = lista.find(x => x.email === email);
-  const priv = [email, d.nome || '', d.obs || '', status, String(limite), validade, atual ? atual.criado : agora, agora, h];
+  const priv = [email, d.nome || '', d.obs || '', status, String(limite), validade, atual ? atual.criado : agora, agora, h, String(d.whatsapp || '').replace(/[^\d+ ()-]/g, '')];
   if (atual) await gravarLinhaDe_(ids.privado, atual.linha, priv); else await anexarDe_(ids.privado, priv);
   const pub = await lerAbaDe_(ids.publico);
   const iPub = pub.findIndex((l, i) => i > 0 && l[0] === h);
@@ -168,4 +169,15 @@ async function devExcluir_(email) {
   await excluirLinhaDe_(ids.privado, atual.linha);
   CACHE_LIC = null;
   return { ok: true };
+}
+
+/* ---------- Pedido de liberação: link que abre o Painel do desenvolvedor já preenchido ---------- */
+function linkLiberacao_(p) {
+  const dados = btoa(unescape(encodeURIComponent(JSON.stringify(p)))).replace(/=+$/, '');
+  return location.origin + location.pathname + '#liberar=' + dados;
+}
+function lerPedidoDoLink_() {
+  const m = location.hash.match(/liberar=([A-Za-z0-9+/_-]+)/);
+  if (!m) return null;
+  try { return JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; }
 }

@@ -15,3 +15,5 @@ Thumbs.db
 desktop.ini
 !docs/icones/*.png
 !loja/icones/*.png
+!docs/manual/img/*.png
+!loja/manual/img/*.png

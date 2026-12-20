@@ -79,22 +79,31 @@ O script:
 Em 1 a 2 minutos o app fica no ar em **https://adiltonandreapps.github.io/aniversariantes/**.
 
 ## Passo 4 – Ligar a liberação pelo desenvolvedor (uma vez só)
-1. Abra o app com a conta **adiltonandreapps@gmail.com** e toque em **Painel do desenvolvedor**.
+1. Abra o app com a conta **adiltonandreapps@gmail.com** e toque no **escudinho discreto** 🛡 no canto da tela de empresas (ou em *Minha conta*). É o painel do desenvolvedor.
 2. Na primeira vez, o painel cria no seu Drive duas planilhas:
    - **Licenças (privado):** e-mails, nomes e observações. Só você abre.
    - **Licenças (público):** só um código embaralhado (hash) de cada e-mail, a situação, o limite e a validade. Qualquer pessoa com o link pode **ler**, mas não descobre os e-mails e não consegue alterar.
 3. Copie o **ID** mostrado no painel, cole em `LICENCAS_ID` no `docs\config-loja.js` e publique de novo (`.\publicar.ps1 -Loja`).
 
 ### Como funciona a liberação
-- **Primeiro acesso de qualquer pessoa:** ela entra com o Google e, se não estiver liberada, vê a tela **"Solicitar liberação"**. O pedido chega para você pelo WhatsApp ou por e-mail, com o nome, a empresa e a conta Google.
-- **Você libera** em *Painel do desenvolvedor → Liberar conta*: e-mail, quantas empresas a conta pode criar e validade (opcional).
-- A pessoa toca em **"Já fui liberado(a): verificar"** e cadastra a empresa.
+- **Primeiro acesso de qualquer pessoa:** ela entra com o Google e, se não estiver liberada, vê **"Peça a liberação do app"**. Preenche empresa, cidade e WhatsApp e toca em **Enviar pedido**: o WhatsApp abre com a mensagem pronta para você (por isso preencha `DEV_WHATSAPP`). Sem WhatsApp configurado, o pedido vai por e-mail (`DEV_CONTATO`).
+- **Você libera com 1 toque:** a mensagem termina com um link **"Para liberar, toque aqui"**. Ele abre o painel já preenchido com os dados do pedido. Confira o limite e a validade e toque em **Liberar**. Depois, **Avisar o cliente pelo WhatsApp** manda a mensagem pronta com o link do app e do manual.
+- A tela do cliente **muda sozinha** em até 30 segundos (ou ele toca em "Já fui liberado(a): verificar") e ele cadastra a empresa.
+- Também dá para liberar sem pedido: *painel → Liberar conta*.
 - **Só contas liberadas criam empresas**, até o limite que você definiu.
 - **Bloquear** uma conta (ou deixar a validade vencer) faz **as empresas dela deixarem de abrir** para toda a equipe, mas os dados continuam no Drive do cliente. Ao liberar de novo, tudo volta.
 - **Colegas convidados** por uma empresa liberada entram sem pedir liberação, com o e-mail convidado pelo administrador da empresa.
 - Você, como desenvolvedor, não precisa de liberação.
 
 > A proteção vale para o seu link oficial. Como o app roda no navegador, alguém com conhecimento técnico poderia copiar o código e publicar por conta própria, mas precisaria criar o próprio projeto no Google Cloud, sem usar o seu.
+
+## Manuais (com prints das telas)
+Ficam publicados junto com o app e aparecem no botão **Ajuda** (no alto de todas as telas), na tela inicial, na tela de pedido e no PIN:
+- **Manual 1 – Como pedir a liberação:** `<seu link>/manual/liberacao.html`
+- **Manual 2 – Como usar o app** (da criação da empresa aos backups): `<seu link>/manual/uso.html`
+- **Guia do desenvolvedor** (não aparece no app): `<seu link>/manual/desenvolvedor.html`
+
+Os prints usam uma empresa fictícia ("Empresa Exemplo Ltda"). As fontes ficam em `loja/manual/` e o build copia tudo para `docs/manual/`.
 
 ## Atualizar depois
 Mudou algo nas telas ou nas regras? Rode de novo:

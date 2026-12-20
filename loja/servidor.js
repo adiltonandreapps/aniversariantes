@@ -817,9 +817,18 @@ SERV.importarPlanilha = async function (idOrigem) {
   const linhasF = funcs.filter(o => String(o.Nome || '').trim()).map(o => {
     const l = CAB_FUNC.map(c => o[c] == null ? '' : o[c]);
     if (!String(l[0]).trim()) l[0] = 'F' + Math.random().toString(36).slice(2, 10);
-    l[9] = ''; // fotos ficam no Drive da conta antiga: reenviar
     return l;
   });
+  // Fotos: mantém as que este app consegue abrir (ex.: cópia de segurança da mesma empresa);
+  // as que ficaram no Drive de outra conta precisam ser reenviadas.
+  let fotosMantidas = 0, fotosPerdidas = 0;
+  for (let i = 0; i < linhasF.length; i += 8) {
+    await Promise.all(linhasF.slice(i, i + 8).map(async l => {
+      const id = extrairId_(l[9]); if (!id) return;
+      try { const f = await gfetch(API.DRIVE + '/' + encodeURIComponent(id) + '?fields=id,trashed'); if (f && !f.trashed) { fotosMantidas++; return; } } catch (e) { if (String(e.message).includes('SESSAO_GOOGLE')) throw e; }
+      l[9] = ''; fotosPerdidas++;
+    }));
+  }
   await substituirDados_(ABA.FUNC, linhasF);
   resumo.push(linhasF.length + ' colaboradores');
   const msgs = ((await ler(ABA.MSG)) || []).filter(o => String(o.Texto || '').trim()).map(o => [o.Tipo, o.Texto]);
@@ -827,5 +836,6 @@ SERV.importarPlanilha = async function (idOrigem) {
   const logs = ((await ler(ABA.LOG)) || []).map(o => CAB_LOG.map(c => o[c] == null ? '' : o[c]));
   if (logs.length) { await substituirDados_(ABA.LOG, logs); resumo.push(logs.length + ' registros de histórico'); }
   EMP.cfg = null;
-  return { resumo: 'Importados: ' + resumo.join(', ') + '. As fotos e o logo ficam na conta antiga: reenvie em Equipe → "Selecionar fotos" e em Ajustes → Empresa. A equipe (usuários) desta empresa foi mantida.' };
+  if (fotosMantidas) resumo.push(fotosMantidas + ' fotos');
+  return { resumo: 'Importados: ' + resumo.join(', ') + '.' + (fotosPerdidas ? ' ' + fotosPerdidas + ' foto(s) ficaram no Drive de outra conta: reenvie em Equipe → "Selecionar fotos".' : '') + ' A equipe (usuários) desta empresa foi mantida.' };
 };
