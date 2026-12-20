@@ -15,7 +15,7 @@
  * ============================================================================
  */
 
-const VERSAO_ROBO = '1.0';
+const VERSAO_ROBO = '1.1';
 const GRAPH = 'https://graph.facebook.com/v26.0';
 const DIAS_JANELA = 45;           // o app prepara cartões para os próximos 45 dias
 const MAX_TENTATIVAS = 3;         // tentativas por publicação (uma por hora)
@@ -25,6 +25,8 @@ const NOME_PASTA = 'Aniversariantes – Robô dos stories';
 const NOME_LICENCAS = 'Aniversariantes – Licenças (privado)';
 const CAB_FILA = ['Chave', 'EmpresaId', 'Data', 'PessoaId', 'Nome', 'Hash', 'ArquivoId', 'Legenda', 'Instagram', 'WhatsApp', 'TentIG', 'TentWA', 'Atualizado'];
 const CAB_LOG = ['Quando', 'EmpresaId', 'Empresa', 'Tipo', 'Detalhe'];
+const CAB_EMPRESAS = ['EmpresaId', 'Nome', 'Cidade', 'Dono', 'Aniversariantes', 'Ativos', 'Usuarios', 'Stories', 'CriadaEm', 'UltimoAcesso', 'UltimoUsuario'];
+const CAB_PEDIDOS = ['Email', 'Nome', 'Empresa', 'Cidade', 'WhatsApp', 'PedidoEm', 'Situacao', 'AtualizadoEm'];
 
 /* ----------------------------------------------------------------------------
  *  Instalação (rode uma vez no editor)
@@ -69,6 +71,13 @@ function dados_() {
     P.setProperty('DADOS_ID', ss.getId());
   }
   return ss;
+}
+/** Garante uma aba na planilha do robô (para versões antigas que ainda não a têm). */
+function aba_(nome, cab) {
+  const ss = dados_();
+  let sh = ss.getSheetByName(nome);
+  if (!sh) { sh = ss.insertSheet(nome); sh.appendRow(cab); }
+  return sh;
 }
 function pasta_() {
   const P = props_();
@@ -126,7 +135,15 @@ function licencaOk_(email) {
   email = String(email || '').toLowerCase();
   if (!email) return false;
   if (email === prop_('DONO')) return true;
-  const id = prop_('LICENCAS_PRIV_ID');
+  let id = prop_('LICENCAS_PRIV_ID');
+  if (!id) {   // a lista pode ter sido criada depois de instalar o robô: procura (no máximo 1 vez por hora)
+    const c0 = CacheService.getScriptCache();
+    if (!c0.get('lic_busca')) {
+      c0.put('lic_busca', '1', 3600);
+      const it = DriveApp.getFilesByName(NOME_LICENCAS);
+      if (it.hasNext()) { id = it.next().getId(); props_().setProperty('LICENCAS_PRIV_ID', id); }
+    }
+  }
   if (!id) return true;   // lista ainda não criada: não bloqueia
   const c = CacheService.getScriptCache(), k = 'lic_' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
   const salvo = c.get(k); if (salvo) return salvo === 'S';
@@ -222,7 +239,7 @@ function pagina_(titulo, texto, ok) {
 function acao_(req) {
   const a = req.acao;
   const lock = LockService.getScriptLock();
-  const escreve = ['salvar', 'sincronizar', 'enviarCartao', 'desconectarInstagram', 'publicarHoje', 'devConfigurar'].indexOf(a) >= 0;
+  const escreve = ['salvar', 'sincronizar', 'enviarCartao', 'desconectarInstagram', 'publicarHoje', 'devConfigurar', 'registrarEmpresa', 'registrarPedido', 'devPedido'].indexOf(a) >= 0;
   if (escreve) lock.waitLock(25000);
   try {
     switch (a) {
@@ -236,6 +253,10 @@ function acao_(req) {
       case 'publicarHoje': return publicarHoje_(req);
       case 'devStatus': return devStatus_(req);
       case 'devConfigurar': return devConfigurar_(req);
+      case 'registrarEmpresa': return registrarEmpresa_(req);
+      case 'registrarPedido': return registrarPedido_(req);
+      case 'devClientes': return devClientes_(req);
+      case 'devPedido': return devPedido_(req);
       default: throw new Error('Ação desconhecida.');
     }
   } finally { if (escreve) lock.releaseLock(); }
@@ -580,4 +601,59 @@ function devConfigurar_(req) {
   if (d.secret) P.setProperty('META_APP_SECRET', String(d.secret).trim());
   if (q.aud) P.setProperty('CLIENT_ID', q.aud);   // só aceita tokens do app Aniversariantes
   return devStatus_(req);
+}
+
+/* ----------------------------------------------------------------------------
+ *  Central de clientes (Painel do desenvolvedor)
+ *  O app de cada cliente avisa o robô quando uma empresa é aberta (resumo, sem
+ *  dados das pessoas) e quando alguém pede liberação.
+ * -------------------------------------------------------------------------- */
+function txt_(v, n) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n || 120); }
+
+function registrarEmpresa_(req) {
+  const q = acesso_(req.token, req.empresaId, false);
+  const d = req.dados || {};
+  const sh = aba_('Empresas', CAB_EMPRESAS);
+  const v = sh.getDataRange().getValues();
+  const i = v.findIndex((l, k) => k > 0 && String(l[0]) === req.empresaId);
+  const linha = [req.empresaId, txt_(d.nome), txt_(d.cidade, 80), q.dono, Number(d.aniversariantes) || 0, Number(d.ativos) || 0, Number(d.usuarios) || 0,
+    d.stories ? 'SIM' : 'NAO', i > 0 ? v[i][8] : agoraTxt_(), agoraTxt_(), q.email];
+  if (i > 0) sh.getRange(i + 1, 1, 1, CAB_EMPRESAS.length).setValues([linha]); else sh.appendRow(linha);
+  return { ok: true };
+}
+
+function registrarPedido_(req) {
+  const q = quem_(req.token);
+  const d = req.dados || {};
+  const sh = aba_('Pedidos', CAB_PEDIDOS);
+  const v = sh.getDataRange().getValues();
+  const i = v.findIndex((l, k) => k > 0 && String(l[0]).toLowerCase() === q.email);
+  if (i < 0 && v.length > 1000) throw new Error('Muitos pedidos. Tente pelo WhatsApp.');
+  const linha = [q.email, txt_(d.nome), txt_(d.empresa), txt_(d.cidade, 80), txt_(d.whatsapp, 30), agoraTxt_(), 'PENDENTE', agoraTxt_()];
+  if (i > 0) sh.getRange(i + 1, 1, 1, CAB_PEDIDOS.length).setValues([linha]); else sh.appendRow(linha);
+  return { ok: true };
+}
+
+function devClientes_(req) {
+  exigirDono_(req);
+  const ler = (nome, cab) => aba_(nome, cab).getDataRange().getValues().slice(1);
+  const emps = ler('Empresas', CAB_EMPRESAS).filter(l => l[0]).map(l => ({
+    id: String(l[0]), nome: String(l[1]), cidade: String(l[2]), dono: String(l[3]).toLowerCase(), aniversariantes: Number(l[4]) || 0,
+    ativos: Number(l[5]) || 0, usuarios: Number(l[6]) || 0, stories: String(l[7]) === 'SIM', criada: String(l[8]), ultimoAcesso: String(l[9]), ultimoUsuario: String(l[10])
+  }));
+  const pedidos = ler('Pedidos', CAB_PEDIDOS).filter(l => l[0]).map(l => ({
+    email: String(l[0]).toLowerCase(), nome: String(l[1]), empresa: String(l[2]), cidade: String(l[3]), whatsapp: String(l[4]), quando: String(l[5]), situacao: String(l[6] || 'PENDENTE')
+  }));
+  return { empresas: emps, pedidos: pedidos };
+}
+
+function devPedido_(req) {
+  exigirDono_(req);
+  const email = String(req.email || '').toLowerCase();
+  const sit = ['PENDENTE', 'LIBERADO', 'DESCARTADO'].indexOf(req.situacao) >= 0 ? req.situacao : 'DESCARTADO';
+  const sh = aba_('Pedidos', CAB_PEDIDOS);
+  const v = sh.getDataRange().getValues();
+  const i = v.findIndex((l, k) => k > 0 && String(l[0]).toLowerCase() === email);
+  if (i > 0) { v[i][6] = sit; v[i][7] = agoraTxt_(); sh.getRange(i + 1, 1, 1, CAB_PEDIDOS.length).setValues([v[i].slice(0, CAB_PEDIDOS.length)]); }
+  return { ok: true };
 }

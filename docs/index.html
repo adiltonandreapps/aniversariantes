@@ -299,6 +299,30 @@
 .robo-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .robo-chips .chip { font-size: .68rem; white-space: nowrap; }
 .robo-chips button.chip { border: 0; cursor: pointer; font-family: inherit; }
+
+/* Painel do desenvolvedor – central de clientes */
+.dev-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 14px; }
+.dev-num { border: 1px solid #E3E8F0; background: #fff; border-radius: 14px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; font-family: inherit; color: #3A4560; }
+.dev-num i { font-size: 1rem; opacity: .7; }
+.dev-num b { font-size: 1.35rem; line-height: 1.1; color: #1F2A3D; }
+.dev-num span { font-size: .66rem; text-align: center; line-height: 1.2; }
+.dev-num.ok { border-color: #BFE8CF; background: #F2FBF5; } .dev-num.ok i { color: #1F8A4C; }
+.dev-num.aviso { border-color: #F5DE95; background: #FFF9E6; } .dev-num.aviso i { color: #B7860B; }
+.dev-num.erro { border-color: #F6C9C9; background: #FDF1F1; } .dev-num.erro i { color: #C0392B; }
+.dev-abas { margin-bottom: 12px; }
+.dev-ferramentas { display: flex; gap: 8px; margin-bottom: 8px; }
+.dev-ferramentas input { flex: 1; } .dev-ferramentas select { width: auto; flex: 0 0 auto; }
+.dev-detalhes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .74rem; color: #5B6680; margin: 8px 0 4px; }
+.dev-detalhes i { width: 14px; text-align: center; opacity: .75; }
+.dev-emps { background: #F5F8FF; border-radius: 10px; padding: 6px 10px; margin: 6px 0; font-size: .76rem; }
+.dev-emps div { padding: 3px 0; } .dev-emps small { display: block; color: #5B6680; margin-left: 18px; }
+.dev-notas { background: #FFF9E6; border-radius: 10px; padding: 6px 10px; font-size: .76rem; color: #6B5200; margin: 6px 0; white-space: pre-wrap; }
+.dev-cliente.vencido, .dev-cliente.bloqueado { opacity: .9; }
+.dev-renovar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dev-renovar .btn { flex-direction: column; padding: 12px 6px; }
+.dev-renovar small { display: block; font-weight: 500; font-size: .7rem; opacity: .8; }
+.dev-prazos { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 4px; }
+.chip.aviso { background: #FFF3CD; color: #8A6500; }
 </style>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0E2A5A">
@@ -1646,6 +1670,19 @@ SERV.api_roboSincronizar = async function () { exigir_(); return roboSincronizar
   if (orig) SERV.importarPlanilha = async function () { const r = await orig.apply(this, arguments); roboSincronizarDepois_(); return r; };
 })();
 
+/** Resumo da empresa para o painel do desenvolvedor (nome, cidade e números; nada das pessoas). */
+async function roboRegistrarEmpresa_(forcar) {
+  if (!CFG_LOJA.ROBO_URL || !EMP || !EMP.id) return null;
+  const chave = 'aniv_robo_emp_' + EMP.id;
+  if (!forcar) { try { if (Date.now() - Number(localStorage.getItem(chave) || 0) < 12 * 3600000) return null; } catch (e) { } }
+  const [cfg, funcs, usuarios] = await Promise.all([getConfigAsync_(), lerFuncionariosAsync_(), lerUsuariosAsync_()]);
+  await roboChamar_('registrarEmpresa', { dados: {
+    nome: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '', aniversariantes: funcs.length, ativos: funcs.filter(f => f.ativo).length,
+    usuarios: usuarios.length, stories: cfg.STORIES_AUTO === 'SIM' } });
+  try { localStorage.setItem(chave, String(Date.now())); } catch (e) { }
+  return true;
+}
+
 /* ==========================================================================
  *  Licenças – controle do DESENVOLVEDOR sobre quem pode usar o app online.
  *
@@ -1660,7 +1697,7 @@ SERV.api_roboSincronizar = async function () { exigir_(); return roboSincronizar
  * ========================================================================== */
 
 const ABA_LIC = 'Licencas';
-const CAB_LIC_PRIV = ['Email', 'Nome', 'Empresa/Obs', 'Status', 'LimiteEmpresas', 'Validade', 'CriadoEm', 'AtualizadoEm', 'Hash', 'WhatsApp'];
+const CAB_LIC_PRIV = ['Email', 'Nome', 'Empresa/Obs', 'Status', 'LimiteEmpresas', 'Validade', 'CriadoEm', 'AtualizadoEm', 'Hash', 'WhatsApp', 'Cidade', 'Notas'];
 const CAB_LIC_PUB = ['Hash', 'Status', 'LimiteEmpresas', 'Validade', 'AtualizadoEm'];
 
 function ehDesenvolvedor_(email) {
@@ -1754,7 +1791,7 @@ async function devPrepararLicencas_() {
 }
 
 async function lerAbaDe_(id) {
-  const r = await gfetch(API.SHEETS + '/' + id + '/values/' + encodeURIComponent(ABA_LIC + '!A:J'));
+  const r = await gfetch(API.SHEETS + '/' + id + '/values/' + encodeURIComponent(ABA_LIC + '!A:L'));
   return r.values || [];
 }
 async function gravarLinhaDe_(id, linha, valores) {
@@ -1778,12 +1815,12 @@ async function devListar_() {
     ids: ids,
     lista: v.slice(1).map((l, i) => ({
       linha: i + 2, email: String(l[0] || '').toLowerCase(), nome: l[1] || '', obs: l[2] || '', status: String(l[3] || 'ATIVO').toUpperCase(),
-      limite: parseInt(l[4], 10) || 1, validade: l[5] || '', criado: l[6] || '', atualizado: l[7] || '', whatsapp: l[9] || ''
+      limite: parseInt(l[4], 10) || 1, validade: l[5] || '', criado: l[6] || '', atualizado: l[7] || '', whatsapp: l[9] || '', cidade: l[10] || '', notas: l[11] || ''
     })).filter(x => x.email)
   };
 }
 
-/** Libera / altera uma conta. d = { email, nome, obs, status, limite, validade } */
+/** Libera / altera uma conta. d = { email, nome, obs (empresa), status, limite, validade, whatsapp, cidade, notas } */
 async function devSalvar_(d) {
   exigirDev_();
   const email = String(d.email || '').trim().toLowerCase();
@@ -1795,7 +1832,8 @@ async function devSalvar_(d) {
   const h = await hashEmail_(email);
   const { ids, lista } = await devListar_();
   const atual = lista.find(x => x.email === email);
-  const priv = [email, d.nome || '', d.obs || '', status, String(limite), validade, atual ? atual.criado : agora, agora, h, String(d.whatsapp || '').replace(/[^\d+ ()-]/g, '')];
+  const priv = [email, d.nome || '', d.obs || '', status, String(limite), validade, atual ? atual.criado : agora, agora, h, String(d.whatsapp || '').replace(/[^\d+ ()-]/g, ''),
+    String(d.cidade || '').slice(0, 80), String(d.notas || '').slice(0, 1000)];
   if (atual) await gravarLinhaDe_(ids.privado, atual.linha, priv); else await anexarDe_(ids.privado, priv);
   const pub = await lerAbaDe_(ids.publico);
   const iPub = pub.findIndex((l, i) => i > 0 && l[0] === h);
@@ -3912,6 +3950,7 @@ async function entrou() {
   await iniciar();
   // stories automáticos: prepara os cartões dos próximos dias em segundo plano
   setTimeout(() => { roboSincronizar_(false).catch(e => console.warn('robô:', e.message)); }, 5000);
+  setTimeout(() => { roboRegistrarEmpresa_().catch(e => console.warn('robô:', e.message)); }, 2500);
 }
 
 
@@ -3962,6 +4001,8 @@ function telaSolicitar(lic) {
     (comLink ? '\n\nPara liberar, toque aqui:\n' + linkLiberacao_({ e: d.email, n: d.nome, emp: d.empresa, c: d.cidade, w: d.whatsapp }) : '');
   const registrar = d => {
     LS.gravar('pedido', Object.assign(d, { enviadoEm: new Date().toLocaleString('pt-BR').slice(0, 17) }));
+    // guarda o pedido também no painel do desenvolvedor (se o robô estiver publicado)
+    if (CFG_LOJA.ROBO_URL) roboChamar_('registrarPedido', { dados: { nome: d.nome, empresa: d.empresa, cidade: d.cidade, whatsapp: d.whatsapp } }).catch(e => console.warn('pedido:', e.message));
     $('#solStatus').innerHTML = '<div class="aguardando"><div class="spin"></div><span>Pedido enviado! Assim que o desenvolvedor liberar, esta tela muda sozinha. Pode fechar o app e voltar depois.</span></div>';
     document.querySelectorAll('.passos-mini span')[1].classList.add('on');
     vigiar();
@@ -4015,94 +4056,295 @@ function garantirTelaDev() {
   document.querySelector('main').appendChild(s);
 }
 
-async function painelDev() {
+/* ==========================================================================
+ *  PAINEL DO DESENVOLVEDOR – central de clientes (só a conta DEV_EMAIL)
+ *  Clientes (liberações) · Pedidos · Empresas · Robô · Configuração
+ * ========================================================================== */
+const DEV = { aba: 'clientes', filtro: 'todos', ordem: 'recentes', busca: '', buscaEmp: '', dados: null };
+function dataBr_(ymd) { return ymd ? String(ymd).split('-').reverse().join('/') : ''; }
+function diasAteData_(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || '')) return null;
+  const h = new Date(); h.setHours(0, 0, 0, 0);
+  return Math.round((new Date(ymd + 'T00:00:00') - h) / 86400000);
+}
+function situacaoCliente_(x) {
+  if (x.status !== 'ATIVO') return { k: 'bloqueado', txt: 'Bloqueado', cls: 'erro' };
+  const d = diasAteData_(x.validade);
+  if (d != null && d < 0) return { k: 'vencido', txt: 'Vencido', cls: 'erro' };
+  if (d != null && d <= 30) return { k: 'vencendo', txt: d === 0 ? 'Vence hoje' : 'Vence em ' + d + ' dia' + (d > 1 ? 's' : ''), cls: 'aviso' };
+  return { k: 'ativo', txt: 'Liberado', cls: 'ok' };
+}
+function tsTexto_(t) {
+  const m = String(t || '').match(/(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  return m ? new Date(+m[3], m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
+}
+function foneWa_(f) { const d = String(f || '').replace(/\D/g, ''); return d.length <= 11 ? '55' + d : d; }
+
+async function painelDev(aba) {
   garantirTelaDev();
   fecharModal();
   mostrarTela('dev');
-  $('#menu').hidden = true; $('#btnUsuario').hidden = true;
+  $('#menu').hidden = true; $('#btnUsuario').hidden = true; if ($('#fabNovo')) $('#fabNovo').hidden = true;
+  if (typeof aba === 'string') DEV.aba = aba;
   const box = $('#tela-dev');
   box.innerHTML = '<div class="carregando"><div class="spin"></div>Abrindo o painel…</div>';
   try {
     await garantirToken();
     if (!ehDesenvolvedor_(G.email)) { box.innerHTML = '<div class="vazio">Somente o desenvolvedor.</div>'; return; }
-    const r = await devListar_();
-    const configurado = CFG_LOJA.LICENCAS_ID === r.ids.publico;
-    const ativos = r.lista.filter(x => x.status === 'ATIVO').length;
-    box.innerHTML =
-      '<div class="barra"><button class="btn btn-sec" id="devVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>' +
-      '<button class="btn btn-prim" id="devNovo" style="margin-left:auto"><i class="fa-solid fa-user-check"></i> Liberar conta</button></div>' +
-      '<div class="painel"><h3><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</h3>' +
-      '<p class="dica">Só as contas liberadas aqui podem <b>cadastrar empresas</b>. Se você bloquear uma conta, <b>as empresas dela deixam de abrir</b> (para todos da equipe), mas os dados continuam no Drive do cliente. ' +
-      'Colegas convidados por uma empresa liberada entram sem precisar de liberação.</p>' +
-      (configurado ? '<p class="chip ok" style="display:inline-block"><i class="fa-solid fa-check"></i> Lista de liberação ativa</p>' :
-        '<div class="aviso-linha" style="display:block"><b>Falta 1 passo para a liberação funcionar:</b> copie o ID abaixo para <code>LICENCAS_ID</code> no arquivo <code>docs\\config-loja.js</code> e publique de novo (<code>.\\publicar.ps1 -Loja</code>). ' +
-        'Enquanto isso, só você consegue cadastrar empresas.<br><input readonly id="devIdPub" value="' + esc(r.ids.publico) + '" style="margin-top:8px"><button class="btn btn-sec btn-peq" id="devCopiar" style="margin-top:6px"><i class="fa-solid fa-copy"></i> Copiar ID</button></div>') +
-      '<p class="sub">' + r.lista.length + ' conta(s) · ' + ativos + ' ativa(s)</p></div>' +
-      '<input type="search" id="devBusca" placeholder="🔍 Buscar por e-mail, nome ou empresa" style="margin-bottom:10px">' +
-      '<div id="devLista"></div>' +
-      '<p class="dica" style="text-align:center"><a href="https://docs.google.com/spreadsheets/d/' + esc(r.ids.privado) + '/edit" target="_blank">Planilha privada (e-mails)</a> · ' +
-      '<a href="https://docs.google.com/spreadsheets/d/' + esc(r.ids.publico) + '/edit" target="_blank">Planilha pública (só códigos)</a></p>';
-    const desenhar = () => {
-      const q = normalizar($('#devBusca').value);
-      const l = r.lista.filter(x => !q || normalizar([x.email, x.nome, x.obs].join(' ')).includes(q));
-      $('#devLista').innerHTML = l.length ? l.map(x =>
-        '<div class="usuario-item' + (x.status === 'ATIVO' ? '' : ' inativo') + '"><div class="usuario-cab"><div class="avatar">' + esc(iniciais(x.nome || x.email)) + '</div>' +
-        '<div class="info"><b>' + esc(x.nome || x.email) + '</b><small>' + esc(x.email) + (x.whatsapp ? ' · 📱 ' + esc(x.whatsapp) : '') + '</small><small>' + esc(x.obs || '') +
-        ' · até ' + x.limite + ' empresa(s)' + (x.validade ? ' · válido até ' + esc(x.validade.split('-').reverse().join('/')) : '') + '</small></div>' +
-        '<span class="chip ' + (x.status === 'ATIVO' ? 'ok' : 'erro') + '">' + (x.status === 'ATIVO' ? 'Liberado' : 'Bloqueado') + '</span></div>' +
-        '<div class="usuario-acoes"><button class="btn btn-sec btn-peq" data-dev-ed="' + esc(x.email) + '"><i class="fa-solid fa-pen"></i> Editar</button>' +
-        (x.status === 'ATIVO' ? '<button class="btn btn-sec btn-peq" data-dev-av="' + esc(x.email) + '"><i class="fa-brands fa-whatsapp"></i> Avisar</button>' : '') +
-        '<button class="btn ' + (x.status === 'ATIVO' ? 'btn-perigo' : 'btn-sec') + ' btn-peq" data-dev-bl="' + esc(x.email) + '">' + (x.status === 'ATIVO' ? '<i class="fa-solid fa-ban"></i> Bloquear' : '<i class="fa-solid fa-check"></i> Liberar de novo') + '</button>' +
-        '<button class="btn btn-perigo btn-peq" data-dev-ex="' + esc(x.email) + '"><i class="fa-solid fa-trash"></i> Remover</button></div></div>').join('')
-        : '<div class="vazio"><i class="fa-solid fa-inbox"></i>Nenhuma conta liberada ainda. Quando alguém pedir liberação, clique em <b>Liberar conta</b>.</div>';
-      $('#devLista').querySelectorAll('[data-dev-ed]').forEach(b => b.onclick = () => formDev(r.lista.find(x => x.email === b.dataset.devEd)));
-      $('#devLista').querySelectorAll('[data-dev-av]').forEach(b => b.onclick = () => avisoLiberado(r.lista.find(x => x.email === b.dataset.devAv)));
-      $('#devLista').querySelectorAll('[data-dev-bl]').forEach(b => b.onclick = async () => {
-        const x = r.lista.find(y => y.email === b.dataset.devBl); const bloquear = x.status === 'ATIVO';
-        if (bloquear && !await confirmar('Bloquear ' + x.email + '?', 'As empresas desta conta deixam de abrir para todos da equipe até você liberar de novo. Nenhum dado é apagado.', 'Bloquear', true)) return;
-        ocupado(b, async () => { try { await devSalvar_(Object.assign({}, x, { status: bloquear ? 'BLOQUEADO' : 'ATIVO' })); toast(x.email + (bloquear ? ' foi bloqueada.' : ' foi liberada de novo.'), 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
-      });
-      $('#devLista').querySelectorAll('[data-dev-ex]').forEach(b => b.onclick = async () => {
-        if (!await confirmar('Remover ' + b.dataset.devEx + ' da lista?', 'A conta perde a liberação e as empresas dela deixam de abrir. Nenhum dado do cliente é apagado.', 'Remover', true)) return;
-        ocupado(b, async () => { try { await devExcluir_(b.dataset.devEx); toast('Conta removida da lista.', 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
-      });
-    };
-    desenhar();
-    $('#devBusca').oninput = desenhar;
-    $('#devNovo').onclick = () => formDev(null);
-    $('#devVoltar').onclick = () => { if (SESSAO.ok) iniciar(); else telaEmpresas(true); };
+    const [lic, rob] = await Promise.all([
+      devListar_(),
+      CFG_LOJA.ROBO_URL ? roboChamar_('devClientes').catch(e => ({ erro: msgErro(e) })) : Promise.resolve({ semRobo: true })
+    ]);
+    DEV.dados = { lic: lic, rob: rob };
+    desenharPainelDev();
     const pedido = lerPedidoDoLink_();
     if (pedido) {
-      const ja = r.lista.find(x => x.email === String(pedido.e || '').toLowerCase());
+      const ja = lic.lista.find(x => x.email === String(pedido.e || '').toLowerCase());
       formDev(ja || null, pedido);
     }
-    if ($('#devCopiar')) $('#devCopiar').onclick = () => { copiarTexto(r.ids.publico); toast('ID copiado. Cole em LICENCAS_ID no config-loja.js.', 'ok'); };
   } catch (e) { box.innerHTML = '<div class="vazio"><i class="fa-solid fa-triangle-exclamation"></i>' + esc(msgErro(e)) + '</div>'; }
+}
+
+function desenharPainelDev() {
+  const box = $('#tela-dev');
+  const { lic, rob } = DEV.dados;
+  const lista = lic.lista, empresas = (rob && rob.empresas) || [];
+  const comLic = new Set(lista.map(x => x.email));
+  const pedidos = ((rob && rob.pedidos) || []).filter(p => p.situacao === 'PENDENTE' && !comLic.has(p.email));
+  const n = { ativo: 0, vencendo: 0, vencido: 0, bloqueado: 0 };
+  lista.forEach(x => n[situacaoCliente_(x).k]++);
+  const configurado = CFG_LOJA.LICENCAS_ID === lic.ids.publico;
+  const num = (v, rot, ic, alvo, cls) => '<button type="button" class="dev-num ' + (cls || '') + '" data-ir="' + alvo + '"><i class="' + ic + '"></i><b>' + v + '</b><span>' + rot + '</span></button>';
+  box.innerHTML =
+    '<div class="barra"><button class="btn btn-sec" id="devVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>' +
+    '<button class="btn btn-prim" id="devNovo" style="margin-left:auto"><i class="fa-solid fa-user-plus"></i> Novo cliente</button></div>' +
+    '<h2 class="titulo"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</h2>' +
+    (configurado ? '' : '<div class="aviso-linha" style="display:block;margin-bottom:10px"><b>Falta 1 passo para a liberação funcionar:</b> copie o ID abaixo para <code>LICENCAS_ID</code> no <code>docs\\config-loja.js</code> e publique de novo (<code>.\\publicar.ps1 -Loja</code>).' +
+      '<br><input readonly id="devIdPub" value="' + esc(lic.ids.publico) + '" style="margin-top:8px"><button class="btn btn-sec btn-peq" id="devCopiar" style="margin-top:6px"><i class="fa-solid fa-copy"></i> Copiar ID</button></div>') +
+    '<div class="dev-nums">' +
+    num(n.ativo + n.vencendo, 'clientes ativos', 'fa-solid fa-user-check', 'clientes:ativos', 'ok') +
+    num(n.vencendo, 'vencem em 30 dias', 'fa-solid fa-hourglass-half', 'clientes:vencendo', n.vencendo ? 'aviso' : '') +
+    num(n.vencido, 'vencidos', 'fa-solid fa-calendar-xmark', 'clientes:vencidos', n.vencido ? 'erro' : '') +
+    num(n.bloqueado, 'bloqueados', 'fa-solid fa-ban', 'clientes:bloqueados', '') +
+    num(pedidos.length, 'pedidos aguardando', 'fa-solid fa-inbox', 'pedidos', pedidos.length ? 'aviso' : '') +
+    num(empresas.length, 'empresas', 'fa-solid fa-building', 'empresas', '') + '</div>' +
+    '<div class="abas-aj dev-abas" role="tablist">' + [['clientes', 'Clientes (' + lista.length + ')', 'fa-solid fa-users'], ['pedidos', 'Pedidos' + (pedidos.length ? ' (' + pedidos.length + ')' : ''), 'fa-solid fa-inbox'],
+      ['empresas', 'Empresas', 'fa-solid fa-building'], ['robo', 'Robô', 'fa-solid fa-robot'], ['config', 'Configuração', 'fa-solid fa-gear']]
+      .map(a => '<button type="button" role="tab" data-dev-aba="' + a[0] + '" class="' + (DEV.aba === a[0] ? 'on' : '') + '"><i class="' + a[2] + '"></i><span>' + a[1] + '</span></button>').join('') + '</div>' +
+    '<div id="devConteudo"></div>';
+  $('#devVoltar').onclick = () => { if (SESSAO.ok) iniciar(); else telaEmpresas(true); };
+  $('#devNovo').onclick = () => formDev(null);
+  if ($('#devCopiar')) $('#devCopiar').onclick = () => { copiarTexto(lic.ids.publico); toast('ID copiado. Cole em LICENCAS_ID no config-loja.js.', 'ok'); };
+  box.querySelectorAll('[data-dev-aba]').forEach(b => b.onclick = () => { DEV.aba = b.dataset.devAba; desenharPainelDev(); });
+  box.querySelectorAll('.dev-num').forEach(b => b.onclick = () => {
+    const [aba, filtro] = b.dataset.ir.split(':');
+    DEV.aba = aba; if (filtro) DEV.filtro = filtro;
+    desenharPainelDev();
+  });
+  const c = $('#devConteudo');
+  if (DEV.aba === 'pedidos') devAbaPedidos(c, pedidos, rob);
+  else if (DEV.aba === 'empresas') devAbaEmpresas(c, empresas, lista, rob);
+  else if (DEV.aba === 'robo') painelRoboDev(c);
+  else if (DEV.aba === 'config') devAbaConfig(c, lic, rob);
+  else devAbaClientes(c, lista, empresas);
+}
+
+function devAbaClientes(c, lista, empresas) {
+  const filtros = [['todos', 'Todos'], ['ativos', 'Ativos'], ['vencendo', 'Vencendo'], ['vencidos', 'Vencidos'], ['bloqueados', 'Bloqueados']];
+  c.innerHTML =
+    '<div class="dev-ferramentas"><input type="search" id="devBusca" placeholder="🔍 Nome, e-mail, empresa, cidade ou WhatsApp" value="' + esc(DEV.busca) + '">' +
+    '<select id="devOrdem">' + [['recentes', 'Mais recentes'], ['nome', 'Nome (A–Z)'], ['validade', 'Vencimento'], ['empresas', 'Mais empresas']]
+      .map(o => '<option value="' + o[0] + '"' + (DEV.ordem === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>' +
+    '<div class="filtros">' + filtros.map(f => '<button type="button" data-filtro="' + f[0] + '" class="' + (DEV.filtro === f[0] ? 'on' : '') + '">' + f[1] + '</button>').join('') + '</div>' +
+    '<div id="devLista"></div>';
+  const empsDe = email => empresas.filter(e => e.dono === email);
+  const desenhar = () => {
+    const q = normalizar(DEV.busca);
+    let l = lista.filter(x => {
+      const k = situacaoCliente_(x).k;
+      if (DEV.filtro === 'ativos' && !(k === 'ativo' || k === 'vencendo')) return false;
+      if (DEV.filtro === 'vencendo' && k !== 'vencendo') return false;
+      if (DEV.filtro === 'vencidos' && k !== 'vencido') return false;
+      if (DEV.filtro === 'bloqueados' && k !== 'bloqueado') return false;
+      return !q || normalizar([x.email, x.nome, x.obs, x.cidade, x.whatsapp, x.notas, empsDe(x.email).map(e => e.nome).join(' ')].join(' ')).includes(q);
+    });
+    const ord = {
+      recentes: (a, b) => tsTexto_(b.criado) - tsTexto_(a.criado),
+      nome: (a, b) => (a.nome || a.email).localeCompare(b.nome || b.email, 'pt-BR'),
+      validade: (a, b) => (a.validade || '9999') < (b.validade || '9999') ? -1 : 1,
+      empresas: (a, b) => empsDe(b.email).length - empsDe(a.email).length
+    }[DEV.ordem];
+    l = l.slice().sort(ord);
+    $('#devLista').innerHTML = l.length ? l.map(x => {
+      const st = situacaoCliente_(x), emps = empsDe(x.email);
+      return '<div class="usuario-item dev-cliente ' + st.k + '" data-email="' + esc(x.email) + '"><div class="usuario-cab"><div class="avatar">' + esc(iniciais(x.nome || x.email)) + '</div>' +
+        '<div class="info"><b>' + esc(x.nome || x.email) + '</b><small>' + esc(x.email) + '</small></div><span class="chip ' + st.cls + '">' + esc(st.txt) + '</span></div>' +
+        '<div class="dev-detalhes">' +
+        (x.obs ? '<span><i class="fa-solid fa-building"></i> ' + esc(x.obs) + '</span>' : '') +
+        (x.cidade ? '<span><i class="fa-solid fa-location-dot"></i> ' + esc(x.cidade) + '</span>' : '') +
+        (x.whatsapp ? '<span><i class="fa-brands fa-whatsapp"></i> ' + esc(x.whatsapp) + '</span>' : '') +
+        '<span><i class="fa-solid fa-layer-group"></i> usa ' + emps.length + ' de ' + x.limite + ' empresa' + (x.limite > 1 ? 's' : '') + '</span>' +
+        '<span><i class="fa-solid fa-calendar-check"></i> ' + (x.validade ? 'válido até ' + dataBr_(x.validade) : 'sem vencimento') + '</span>' +
+        (x.criado ? '<span><i class="fa-regular fa-clock"></i> cliente desde ' + esc(String(x.criado).slice(0, 10)) + '</span>' : '') + '</div>' +
+        (emps.length ? '<div class="dev-emps">' + emps.map(e => '<div><i class="fa-solid fa-building"></i> <b>' + esc(e.nome) + '</b><small>' + esc([e.cidade, e.ativos + ' aniversariantes', e.usuarios + ' usuário(s)', 'último acesso ' + String(e.ultimoAcesso).slice(0, 10)].filter(Boolean).join(' · ')) +
+          (e.stories ? ' · <i class="fa-solid fa-robot"></i> stories' : '') + '</small></div>').join('') + '</div>' : '') +
+        (x.notas ? '<div class="dev-notas"><i class="fa-solid fa-note-sticky"></i> ' + esc(x.notas) + '</div>' : '') +
+        '<div class="usuario-acoes">' +
+        '<button class="btn btn-sec btn-peq" data-acao="editar"><i class="fa-solid fa-pen"></i> Editar</button>' +
+        '<button class="btn btn-sec btn-peq" data-acao="renovar"><i class="fa-solid fa-calendar-plus"></i> Renovar</button>' +
+        (x.whatsapp ? '<button class="btn btn-sec btn-peq" data-acao="whats"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' : '') +
+        '<button class="btn btn-sec btn-peq" data-acao="email"><i class="fa-solid fa-envelope"></i> E-mail</button>' +
+        (x.status === 'ATIVO' ? '<button class="btn btn-sec btn-peq" data-acao="avisar"><i class="fa-solid fa-bullhorn"></i> Reenviar acesso</button>' : '') +
+        '<button class="btn ' + (x.status === 'ATIVO' ? 'btn-perigo' : 'btn-sec') + ' btn-peq" data-acao="bloquear">' + (x.status === 'ATIVO' ? '<i class="fa-solid fa-ban"></i> Bloquear' : '<i class="fa-solid fa-check"></i> Liberar de novo') + '</button>' +
+        '<button class="btn btn-perigo btn-peq" data-acao="remover"><i class="fa-solid fa-trash"></i> Remover</button></div></div>';
+    }).join('') : '<div class="vazio"><i class="fa-solid fa-inbox"></i>' + (lista.length ? 'Ninguém encontrado com esse filtro ou busca.' : 'Nenhum cliente ainda. Toque em <b>Novo cliente</b> ou libere um pedido.') + '</div>';
+    $('#devLista').querySelectorAll('[data-acao]').forEach(b => b.onclick = () => acaoCliente(b, lista.find(y => y.email === b.closest('[data-email]').dataset.email)));
+  };
+  desenhar();
+  $('#devBusca').oninput = e => { DEV.busca = e.target.value; desenhar(); };
+  $('#devOrdem').onchange = e => { DEV.ordem = e.target.value; desenhar(); };
+  c.querySelectorAll('[data-filtro]').forEach(b => b.onclick = () => { DEV.filtro = b.dataset.filtro; c.querySelectorAll('[data-filtro]').forEach(y => y.classList.toggle('on', y === b)); desenhar(); });
+}
+
+async function acaoCliente(b, x) {
+  const a = b.dataset.acao;
+  if (a === 'editar') return formDev(x);
+  if (a === 'renovar') return renovarCliente(x);
+  if (a === 'whats') return abrir('https://wa.me/' + foneWa_(x.whatsapp) + '?text=' + encodeURIComponent('Olá' + (x.nome ? ', ' + x.nome.split(' ')[0] : '') + '! Aqui é do app Aniversariantes.'));
+  if (a === 'email') { location.href = 'mailto:' + x.email + '?subject=' + encodeURIComponent('App Aniversariantes'); return; }
+  if (a === 'avisar') return avisoLiberado(x);
+  if (a === 'bloquear') {
+    const bloquear = x.status === 'ATIVO';
+    if (bloquear && !await confirmar('Bloquear ' + (x.nome || x.email) + '?', 'As empresas desta conta deixam de abrir para todos da equipe até você liberar de novo. Nenhum dado é apagado.', 'Bloquear', true)) return;
+    return ocupado(b, async () => { try { await devSalvar_(Object.assign({}, x, { status: bloquear ? 'BLOQUEADO' : 'ATIVO' })); toast((x.nome || x.email) + (bloquear ? ' foi bloqueado(a).' : ' foi liberado(a) de novo.'), 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  }
+  if (a === 'remover') {
+    if (!await confirmar('Remover ' + (x.nome || x.email) + '?', 'A conta perde a liberação e as empresas dela deixam de abrir. Os dados do cliente no Drive dele não são apagados. Para só pausar, prefira BLOQUEAR.', 'Remover', true)) return;
+    return ocupado(b, async () => { try { await devExcluir_(x.email); toast('Cliente removido da lista.', 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  }
+}
+
+function renovarCliente(x) {
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const atual = x.validade ? new Date(x.validade + 'T12:00:00') : null;
+  const base = atual && atual > hoje ? atual : hoje;
+  const mais = m => { const d = new Date(base); d.setMonth(d.getMonth() + m); return ymdLocal_(d); };
+  const ops = [['+1 mês', mais(1)], ['+3 meses', mais(3)], ['+6 meses', mais(6)], ['+1 ano', mais(12)], ['Sem vencimento', '']];
+  abrirModal('Renovar ' + (x.nome || x.email),
+    '<p class="dica">Hoje: <b>' + (x.validade ? 'válido até ' + dataBr_(x.validade) : 'sem vencimento') + '</b>' + (x.status !== 'ATIVO' ? ' (bloqueado)' : '') +
+    '. O prazo novo conta a partir ' + (base === hoje ? 'de <b>hoje</b>' : 'do <b>vencimento atual</b>') + '. Renovar também libera a conta, se estiver bloqueada.</p>' +
+    '<div class="dev-renovar">' + ops.map(o => '<button class="btn btn-sec" data-val="' + o[1] + '"><b>' + o[0] + '</b><small>' + (o[1] ? 'até ' + dataBr_(o[1]) : 'nunca vence') + '</small></button>').join('') + '</div>');
+  document.querySelectorAll('.dev-renovar [data-val]').forEach(b => b.onclick = () => ocupado(b, async () => {
+    try {
+      await devSalvar_(Object.assign({}, x, { validade: b.dataset.val, status: 'ATIVO' }));
+      toast('Renovado: ' + (b.dataset.val ? 'válido até ' + dataBr_(b.dataset.val) : 'sem vencimento') + ' ✅', 'ok');
+      painelDev();
+    } catch (er) { toast(msgErro(er), 'erro'); }
+  }));
+}
+
+function devAbaPedidos(c, pedidos, rob) {
+  if (rob && rob.semRobo) {
+    c.innerHTML = '<p class="dica"><i class="fa-solid fa-circle-info"></i> Os pedidos chegam pelo seu WhatsApp (ou e-mail). Para guardá-los também aqui, publique o robô: <code>.\\publicar.ps1 -Robo</code>.</p>';
+    return;
+  }
+  c.innerHTML = (rob && rob.erro ? '<div class="aviso-linha" style="display:block"><i class="fa-solid fa-triangle-exclamation"></i> Não consegui falar com o robô: ' + esc(rob.erro) + '</div>' : '') +
+    '<p class="dica">Pedidos feitos pelo app que ainda não foram liberados. Eles também chegam pelo seu WhatsApp.</p>' +
+    (pedidos.length ? pedidos.slice().sort((a, b) => tsTexto_(b.quando) - tsTexto_(a.quando)).map(p =>
+      '<div class="usuario-item" data-email="' + esc(p.email) + '"><div class="usuario-cab"><div class="avatar">' + esc(iniciais(p.nome || p.email)) + '</div>' +
+      '<div class="info"><b>' + esc(p.nome || p.email) + '</b><small>' + esc(p.email) + '</small></div><span class="chip aviso">' + esc(String(p.quando).slice(0, 10)) + '</span></div>' +
+      '<div class="dev-detalhes">' + (p.empresa ? '<span><i class="fa-solid fa-building"></i> ' + esc(p.empresa) + '</span>' : '') + (p.cidade ? '<span><i class="fa-solid fa-location-dot"></i> ' + esc(p.cidade) + '</span>' : '') +
+      (p.whatsapp ? '<span><i class="fa-brands fa-whatsapp"></i> ' + esc(p.whatsapp) + '</span>' : '') + '</div>' +
+      '<div class="usuario-acoes"><button class="btn btn-whats btn-peq" data-p="liberar"><i class="fa-solid fa-check"></i> Liberar</button>' +
+      (p.whatsapp ? '<button class="btn btn-sec btn-peq" data-p="whats"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button>' : '') +
+      '<button class="btn btn-perigo btn-peq" data-p="descartar"><i class="fa-solid fa-xmark"></i> Descartar</button></div></div>').join('')
+      : '<div class="vazio"><i class="fa-solid fa-inbox"></i>Nenhum pedido aguardando.</div>');
+  c.querySelectorAll('[data-p]').forEach(b => b.onclick = async () => {
+    const p = pedidos.find(y => y.email === b.closest('[data-email]').dataset.email);
+    if (b.dataset.p === 'liberar') return formDev(null, { e: p.email, n: p.nome, emp: p.empresa, c: p.cidade, w: p.whatsapp });
+    if (b.dataset.p === 'whats') return abrir('https://wa.me/' + foneWa_(p.whatsapp));
+    if (!await confirmar('Descartar o pedido de ' + (p.nome || p.email) + '?', 'O pedido sai da lista. Se a pessoa pedir de novo, ele volta a aparecer.', 'Descartar', true)) return;
+    ocupado(b, async () => { try { await roboChamar_('devPedido', { email: p.email, situacao: 'DESCARTADO' }); toast('Pedido descartado.', 'ok'); painelDev(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  });
+}
+
+function devAbaEmpresas(c, empresas, lista, rob) {
+  if (rob && rob.semRobo) {
+    c.innerHTML = '<p class="dica"><i class="fa-solid fa-circle-info"></i> As empresas dos clientes ficam no Google Drive de cada um. Para ver aqui a lista de empresas (nome, cidade, número de aniversariantes e último acesso), publique o robô: <code>.\\publicar.ps1 -Robo</code>.</p>';
+    return;
+  }
+  c.innerHTML = (rob && rob.erro ? '<div class="aviso-linha" style="display:block"><i class="fa-solid fa-triangle-exclamation"></i> Não consegui falar com o robô: ' + esc(rob.erro) + '</div>' : '') +
+    '<input type="search" id="devBuscaEmp" placeholder="🔍 Empresa, cidade ou cliente" value="' + esc(DEV.buscaEmp) + '" style="margin-bottom:10px">' +
+    '<div id="devListaEmp"></div>' +
+    '<p class="dica"><i class="fa-solid fa-circle-info"></i> Cada empresa aparece (e é atualizada) quando alguém da equipe dela abre o app. Os dados das pessoas continuam só no Drive do cliente; aqui ficam apenas o nome, a cidade e os números.</p>';
+  const desenhar = () => {
+    const q = normalizar(DEV.buscaEmp);
+    const nomeDono = e => { const x = lista.find(y => y.email === e.dono); return x ? (x.nome || x.email) : e.dono; };
+    const l = empresas.filter(e => !q || normalizar([e.nome, e.cidade, e.dono, nomeDono(e)].join(' ')).includes(q)).sort((a, b) => tsTexto_(b.ultimoAcesso) - tsTexto_(a.ultimoAcesso));
+    $('#devListaEmp').innerHTML = l.length ? l.map(e => {
+      const x = lista.find(y => y.email === e.dono), st = x ? situacaoCliente_(x) : { txt: 'sem liberação', cls: 'erro' };
+      return '<div class="usuario-item"><div class="usuario-cab"><div class="avatar"><i class="fa-solid fa-building"></i></div>' +
+        '<div class="info"><b>' + esc(e.nome || '(sem nome)') + '</b><small>' + esc(e.cidade || '') + '</small></div>' + (e.stories ? '<span class="chip ok"><i class="fa-solid fa-robot"></i> stories</span>' : '') + '</div>' +
+        '<div class="dev-detalhes"><span><i class="fa-solid fa-user-tie"></i> ' + esc(nomeDono(e)) + ' <span class="chip ' + st.cls + '" style="font-size:.62rem">' + esc(st.txt) + '</span></span>' +
+        '<span><i class="fa-solid fa-cake-candles"></i> ' + e.ativos + ' aniversariantes ativos (' + e.aniversariantes + ' no total)</span>' +
+        '<span><i class="fa-solid fa-users-gear"></i> ' + e.usuarios + ' usuário(s)</span>' +
+        '<span><i class="fa-regular fa-clock"></i> último acesso ' + esc(String(e.ultimoAcesso).slice(0, 16)) + (e.ultimoUsuario ? ' por ' + esc(e.ultimoUsuario) : '') + '</span>' +
+        (e.criada ? '<span><i class="fa-solid fa-flag"></i> desde ' + esc(String(e.criada).slice(0, 10)) + '</span>' : '') + '</div></div>';
+    }).join('') : '<div class="vazio"><i class="fa-solid fa-building"></i>' + (empresas.length ? 'Nenhuma empresa com essa busca.' : 'Nenhuma empresa registrada ainda.') + '</div>';
+  };
+  desenhar();
+  $('#devBuscaEmp').oninput = e => { DEV.buscaEmp = e.target.value; desenhar(); };
+}
+
+function devAbaConfig(c, lic, rob) {
+  const link = location.origin + location.pathname;
+  const configurado = CFG_LOJA.LICENCAS_ID === lic.ids.publico;
+  c.innerHTML = '<div class="painel">' +
+    '<h3><i class="fa-solid fa-link"></i> Link do app</h3><p class="dica">Mande este link para os clientes.</p>' +
+    '<div style="display:flex;gap:6px"><input readonly value="' + esc(link) + '"><button class="btn btn-sec btn-peq" id="cfgLink"><i class="fa-solid fa-copy"></i></button></div>' +
+    '<h3 style="margin-top:16px"><i class="fa-solid fa-key"></i> Lista de liberação</h3>' +
+    (configurado ? '<p><span class="chip ok"><i class="fa-solid fa-check"></i> ativa</span></p>' : '<p class="aviso-linha" style="display:block">Ainda não ativa: copie o ID público para <code>LICENCAS_ID</code> no <code>docs\\config-loja.js</code> e publique.</p>') +
+    '<p class="sub">ID público: <code>' + esc(lic.ids.publico) + '</code></p>' +
+    '<p class="dica"><a href="https://docs.google.com/spreadsheets/d/' + esc(lic.ids.privado) + '/edit" target="_blank">Planilha privada (e-mails)</a> · ' +
+    '<a href="https://docs.google.com/spreadsheets/d/' + esc(lic.ids.publico) + '/edit" target="_blank">Planilha pública (só códigos)</a></p>' +
+    '<h3 style="margin-top:16px"><i class="fa-solid fa-robot"></i> Robô</h3>' +
+    '<p>' + (CFG_LOJA.ROBO_URL ? (rob && rob.erro ? '<span class="chip erro">sem resposta</span> ' + esc(rob.erro) : '<span class="chip ok">no ar</span>') : '<span class="chip">não publicado</span> rode <code>.\\publicar.ps1 -Robo</code>') + '</p>' +
+    '<h3 style="margin-top:16px"><i class="fa-solid fa-book"></i> Manuais</h3>' +
+    '<p class="dica"><a href="manual/desenvolvedor.html" target="_blank">Guia do desenvolvedor</a> · <a href="manual/liberacao.html" target="_blank">Manual 1 (liberação)</a> · <a href="manual/uso.html" target="_blank">Manual 2 (uso)</a> · <a href="privacidade.html" target="_blank">Privacidade</a></p></div>';
+  $('#cfgLink').onclick = () => { copiarTexto(link); toast('Link copiado.', 'ok'); };
 }
 
 function formDev(x, pedido) {
   const novo = !x;
   x = x || { status: 'ATIVO', limite: 1 };
-  if (pedido) x = Object.assign({}, x, { email: pedido.e || x.email, nome: pedido.n || x.nome, obs: [pedido.emp, pedido.c].filter(Boolean).join(' – ') || x.obs, whatsapp: pedido.w || x.whatsapp });
-  abrirModal(novo ? (pedido ? 'Pedido de liberação' : 'Liberar conta') : 'Editar liberação',
-    (pedido ? '<p class="dica"><i class="fa-solid fa-envelope-open-text"></i> Dados vindos do pedido. Confira e toque em <b>Liberar</b>.</p>' : '<p class="dica">Informe a <b>conta Google</b> que pediu a liberação.</p>') +
+  if (pedido) x = Object.assign({}, x, { email: pedido.e || x.email, nome: pedido.n || x.nome, obs: pedido.emp || x.obs, cidade: pedido.c || x.cidade, whatsapp: pedido.w || x.whatsapp });
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const daqui = m => { const d = new Date(hoje); d.setMonth(d.getMonth() + m); return ymdLocal_(d); };
+  abrirModal(novo ? (pedido ? 'Pedido de liberação' : 'Novo cliente') : 'Editar cliente',
+    (pedido ? '<p class="dica"><i class="fa-solid fa-envelope-open-text"></i> Dados vindos do pedido. Confira e toque em <b>Liberar</b>.</p>' : novo ? '<p class="dica">Informe a <b>conta Google</b> (Gmail) do cliente. Ela poderá cadastrar empresas no app.</p>' : '') +
     '<label>E-mail Google <span class="obrig">*</span></label><input id="dvEmail" type="email" autocapitalize="none" value="' + esc(x.email || '') + '"' + (novo ? '' : ' disabled') + ' placeholder="cliente@gmail.com">' +
     '<div class="grade2"><div><label>Nome</label><input id="dvNome" value="' + esc(x.nome || '') + '"></div>' +
-    '<div><label>WhatsApp do cliente</label><input id="dvWhats" inputmode="tel" value="' + esc(x.whatsapp || '') + '"></div></div>' +
-    '<label>Empresa / observação</label><input id="dvObs" value="' + esc(x.obs || '') + '" placeholder="Ex.: Prefeitura de Exemplo – plano anual">' +
+    '<div><label>WhatsApp</label><input id="dvWhats" inputmode="tel" value="' + esc(x.whatsapp || '') + '" placeholder="69 99999-9999"></div></div>' +
+    '<div class="grade2"><div><label>Empresa</label><input id="dvObs" value="' + esc(x.obs || '') + '" placeholder="Ex.: Prefeitura de Exemplo"></div>' +
+    '<div><label>Cidade – UF</label><input id="dvCidade" value="' + esc(x.cidade || '') + '" placeholder="Ex.: Cacoal – RO"></div></div>' +
     '<div class="grade2"><div><label>Pode criar até</label><input id="dvLimite" type="number" min="1" max="99" value="' + esc(x.limite) + '"><div class="campo-dica">empresa(s)</div></div>' +
-    '<div><label>Válido até (opcional)</label><input id="dvValidade" type="date" value="' + esc(x.validade || '') + '"><div class="campo-dica">Vazio = sem vencimento</div></div></div>' +
+    '<div><label>Válido até</label><input id="dvValidade" type="date" value="' + esc(x.validade || '') + '"><div class="campo-dica">Vazio = sem vencimento</div></div></div>' +
+    '<div class="dev-prazos">' + [['+1 mês', daqui(1)], ['+6 meses', daqui(6)], ['+1 ano', daqui(12)], ['Sem vencimento', '']].map(o => '<button type="button" class="btn btn-sec btn-peq" data-prazo="' + o[1] + '">' + o[0] + '</button>').join('') + '</div>' +
     (novo ? '<input type="hidden" id="dvStatus" value="ATIVO">' : '<label>Situação</label><select id="dvStatus"><option value="ATIVO"' + (x.status === 'ATIVO' ? ' selected' : '') + '>Liberado</option><option value="BLOQUEADO"' + (x.status === 'BLOQUEADO' ? ' selected' : '') + '>Bloqueado</option></select>') +
+    '<label>Anotações (só você vê)</label><textarea id="dvNotas" rows="3" placeholder="Ex.: plano anual pago em 12/2026; contato do financeiro…">' + esc(x.notas || '') + '</textarea>' +
     '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="dvCancelar">Cancelar</button>' +
     '<button class="btn btn-whats" id="dvSalvar" style="flex:1;padding:13px"><i class="fa-solid fa-check"></i> ' + (novo ? 'Liberar' : 'Salvar') + '</button></div>');
+  document.querySelectorAll('.dev-prazos [data-prazo]').forEach(b => b.onclick = () => { $('#dvValidade').value = b.dataset.prazo; });
   $('#dvCancelar').onclick = fecharModal;
   $('#dvSalvar').onclick = e => ocupado(e.currentTarget, async () => {
     try {
-      const d = { email: $('#dvEmail').value, nome: $('#dvNome').value, whatsapp: $('#dvWhats').value, obs: $('#dvObs').value, limite: $('#dvLimite').value, validade: $('#dvValidade').value, status: $('#dvStatus').value };
+      const d = { email: $('#dvEmail').value, nome: $('#dvNome').value, whatsapp: $('#dvWhats').value, obs: $('#dvObs').value, cidade: $('#dvCidade').value,
+        limite: $('#dvLimite').value, validade: $('#dvValidade').value, status: $('#dvStatus').value, notas: $('#dvNotas').value };
       const r = await devSalvar_(d);
       if (pedido) history.replaceState(null, '', location.pathname);
+      if ((pedido || r.novo) && CFG_LOJA.ROBO_URL) roboChamar_('devPedido', { email: String(d.email).trim().toLowerCase(), situacao: 'LIBERADO' }).catch(() => { });
       if (r.novo || pedido) return avisoLiberado(d);
-      toast('Liberação atualizada.', 'ok'); fecharModal(); painelDev();
+      toast('Cliente atualizado.', 'ok'); fecharModal(); painelDev();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
 }
@@ -4529,9 +4771,9 @@ async function carregarRobo(st) {
 }
 
 /* ---------------- Painel do desenvolvedor › Robô dos stories ---------------- */
-async function painelRoboDev() {
-  const alvo = $('#tela-dev'); if (!alvo || $('#devRobo')) return;
-  alvo.insertAdjacentHTML('beforeend', '<div class="painel" id="devRobo"><h3><i class="fa-solid fa-robot"></i> Robô dos stories</h3><div id="devRoboBox"><div class="carregando"><div class="spin"></div>Conferindo o robô…</div></div></div>');
+async function painelRoboDev(alvo) {
+  if (!alvo) return;
+  alvo.innerHTML = ('<div class="painel" id="devRobo"><h3><i class="fa-solid fa-robot"></i> Robô dos stories</h3><div id="devRoboBox"><div class="carregando"><div class="spin"></div>Conferindo o robô…</div></div></div>');
   const box = $('#devRoboBox');
   if (!CFG_LOJA.ROBO_URL) {
     box.innerHTML = '<p class="dica">O robô ainda não foi publicado. No PowerShell, rode <code>.\\publicar.ps1 -Robo</code> e siga o <a href="manual/desenvolvedor.html#robo" target="_blank">guia do desenvolvedor</a>.</p>';
@@ -4564,12 +4806,10 @@ async function painelRoboDev() {
     try {
       await roboChamar_('devConfigurar', { dados: { appId: $('#devMetaApp').value, configId: $('#devMetaConfig').value, secret: $('#devMetaSecret').value } });
       toast('Dados da Meta salvos no robô ✅', 'ok');
-      $('#devRobo').remove(); painelRoboDev();
+      painelRoboDev(alvo);
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
 }
-const painelDevSemRobo = painelDev;
-painelDev = async function () { await painelDevSemRobo.apply(this, arguments); if (ehDesenvolvedor_(G.email)) painelRoboDev(); };
 
 </script>
 </body>

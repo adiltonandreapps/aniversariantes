@@ -33,3 +33,27 @@
 .robo-chips { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 .robo-chips .chip { font-size: .68rem; white-space: nowrap; }
 .robo-chips button.chip { border: 0; cursor: pointer; font-family: inherit; }
+
+/* Painel do desenvolvedor – central de clientes */
+.dev-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 14px; }
+.dev-num { border: 1px solid #E3E8F0; background: #fff; border-radius: 14px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; font-family: inherit; color: #3A4560; }
+.dev-num i { font-size: 1rem; opacity: .7; }
+.dev-num b { font-size: 1.35rem; line-height: 1.1; color: #1F2A3D; }
+.dev-num span { font-size: .66rem; text-align: center; line-height: 1.2; }
+.dev-num.ok { border-color: #BFE8CF; background: #F2FBF5; } .dev-num.ok i { color: #1F8A4C; }
+.dev-num.aviso { border-color: #F5DE95; background: #FFF9E6; } .dev-num.aviso i { color: #B7860B; }
+.dev-num.erro { border-color: #F6C9C9; background: #FDF1F1; } .dev-num.erro i { color: #C0392B; }
+.dev-abas { margin-bottom: 12px; }
+.dev-ferramentas { display: flex; gap: 8px; margin-bottom: 8px; }
+.dev-ferramentas input { flex: 1; } .dev-ferramentas select { width: auto; flex: 0 0 auto; }
+.dev-detalhes { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .74rem; color: #5B6680; margin: 8px 0 4px; }
+.dev-detalhes i { width: 14px; text-align: center; opacity: .75; }
+.dev-emps { background: #F5F8FF; border-radius: 10px; padding: 6px 10px; margin: 6px 0; font-size: .76rem; }
+.dev-emps div { padding: 3px 0; } .dev-emps small { display: block; color: #5B6680; margin-left: 18px; }
+.dev-notas { background: #FFF9E6; border-radius: 10px; padding: 6px 10px; font-size: .76rem; color: #6B5200; margin: 6px 0; white-space: pre-wrap; }
+.dev-cliente.vencido, .dev-cliente.bloqueado { opacity: .9; }
+.dev-renovar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.dev-renovar .btn { flex-direction: column; padding: 12px 6px; }
+.dev-renovar small { display: block; font-weight: 500; font-size: .7rem; opacity: .8; }
+.dev-prazos { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 4px; }
+.chip.aviso { background: #FFF3CD; color: #8A6500; }

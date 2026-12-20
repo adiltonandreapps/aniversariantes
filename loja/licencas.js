@@ -12,7 +12,7 @@
  * ========================================================================== */
 
 const ABA_LIC = 'Licencas';
-const CAB_LIC_PRIV = ['Email', 'Nome', 'Empresa/Obs', 'Status', 'LimiteEmpresas', 'Validade', 'CriadoEm', 'AtualizadoEm', 'Hash', 'WhatsApp'];
+const CAB_LIC_PRIV = ['Email', 'Nome', 'Empresa/Obs', 'Status', 'LimiteEmpresas', 'Validade', 'CriadoEm', 'AtualizadoEm', 'Hash', 'WhatsApp', 'Cidade', 'Notas'];
 const CAB_LIC_PUB = ['Hash', 'Status', 'LimiteEmpresas', 'Validade', 'AtualizadoEm'];
 
 function ehDesenvolvedor_(email) {
@@ -106,7 +106,7 @@ async function devPrepararLicencas_() {
 }
 
 async function lerAbaDe_(id) {
-  const r = await gfetch(API.SHEETS + '/' + id + '/values/' + encodeURIComponent(ABA_LIC + '!A:J'));
+  const r = await gfetch(API.SHEETS + '/' + id + '/values/' + encodeURIComponent(ABA_LIC + '!A:L'));
   return r.values || [];
 }
 async function gravarLinhaDe_(id, linha, valores) {
@@ -130,12 +130,12 @@ async function devListar_() {
     ids: ids,
     lista: v.slice(1).map((l, i) => ({
       linha: i + 2, email: String(l[0] || '').toLowerCase(), nome: l[1] || '', obs: l[2] || '', status: String(l[3] || 'ATIVO').toUpperCase(),
-      limite: parseInt(l[4], 10) || 1, validade: l[5] || '', criado: l[6] || '', atualizado: l[7] || '', whatsapp: l[9] || ''
+      limite: parseInt(l[4], 10) || 1, validade: l[5] || '', criado: l[6] || '', atualizado: l[7] || '', whatsapp: l[9] || '', cidade: l[10] || '', notas: l[11] || ''
     })).filter(x => x.email)
   };
 }
 
-/** Libera / altera uma conta. d = { email, nome, obs, status, limite, validade } */
+/** Libera / altera uma conta. d = { email, nome, obs (empresa), status, limite, validade, whatsapp, cidade, notas } */
 async function devSalvar_(d) {
   exigirDev_();
   const email = String(d.email || '').trim().toLowerCase();
@@ -147,7 +147,8 @@ async function devSalvar_(d) {
   const h = await hashEmail_(email);
   const { ids, lista } = await devListar_();
   const atual = lista.find(x => x.email === email);
-  const priv = [email, d.nome || '', d.obs || '', status, String(limite), validade, atual ? atual.criado : agora, agora, h, String(d.whatsapp || '').replace(/[^\d+ ()-]/g, '')];
+  const priv = [email, d.nome || '', d.obs || '', status, String(limite), validade, atual ? atual.criado : agora, agora, h, String(d.whatsapp || '').replace(/[^\d+ ()-]/g, ''),
+    String(d.cidade || '').slice(0, 80), String(d.notas || '').slice(0, 1000)];
   if (atual) await gravarLinhaDe_(ids.privado, atual.linha, priv); else await anexarDe_(ids.privado, priv);
   const pub = await lerAbaDe_(ids.publico);
   const iPub = pub.findIndex((l, i) => i > 0 && l[0] === h);

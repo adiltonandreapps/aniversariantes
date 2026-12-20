@@ -1001,3 +1001,16 @@ SERV.api_roboSincronizar = async function () { exigir_(); return roboSincronizar
   const orig = SERV.importarPlanilha;
   if (orig) SERV.importarPlanilha = async function () { const r = await orig.apply(this, arguments); roboSincronizarDepois_(); return r; };
 })();
+
+/** Resumo da empresa para o painel do desenvolvedor (nome, cidade e números; nada das pessoas). */
+async function roboRegistrarEmpresa_(forcar) {
+  if (!CFG_LOJA.ROBO_URL || !EMP || !EMP.id) return null;
+  const chave = 'aniv_robo_emp_' + EMP.id;
+  if (!forcar) { try { if (Date.now() - Number(localStorage.getItem(chave) || 0) < 12 * 3600000) return null; } catch (e) { } }
+  const [cfg, funcs, usuarios] = await Promise.all([getConfigAsync_(), lerFuncionariosAsync_(), lerUsuariosAsync_()]);
+  await roboChamar_('registrarEmpresa', { dados: {
+    nome: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '', aniversariantes: funcs.length, ativos: funcs.filter(f => f.ativo).length,
+    usuarios: usuarios.length, stories: cfg.STORIES_AUTO === 'SIM' } });
+  try { localStorage.setItem(chave, String(Date.now())); } catch (e) { }
+  return true;
+}

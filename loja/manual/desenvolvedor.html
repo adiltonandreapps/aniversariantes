@@ -57,20 +57,59 @@
       <figure class="tela recorte"><img src="img/dev-03-liberado.png" alt="Conta liberada"></figure>
     </div>
   </section>
-  <section class="passo">
-    <h2><span class="num">4</span> Painel: bloquear, renovar, remover</h2>
-    <div class="par inv">
-      <figure class="tela"><img src="img/dev-04-painel.png" alt="Painel do desenvolvedor"></figure>
+  <section class="passo" id="clientes">
+    <h2><span class="num">4</span> Central de clientes</h2>
+    <p>Entre no app com a sua conta e toque no <b>escudinho discreto</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i> no canto da tela de empresas (ou em <i>Minha conta</i>). Só a conta do desenvolvedor vê esse botão e abre o painel; o robô também recusa qualquer outra conta.</p>
+    <div class="par">
       <div>
-        <p>Para abrir o painel sem um pedido: entre no app com a sua conta e toque no <b>escudinho discreto</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i> no canto da tela de empresas, ou em <i>Minha conta</i>.</p>
+        <h3>Resumo</h3>
+        <p>No alto: <b>clientes ativos</b>, <b>vencem em 30 dias</b>, <b>vencidos</b>, <b>bloqueados</b>, <b>pedidos aguardando</b> e <b>empresas</b>. Toque num número para ver a lista correspondente.</p>
+        <h3>Aba Clientes</h3>
         <ul class="acoes">
-          <li><b>Editar</b>: muda o limite, o vencimento ou a situação.</li>
-          <li><b>Avisar</b>: reenvia o aviso de liberação pelo WhatsApp.</li>
-          <li><b>Bloquear</b>: as empresas desse cliente deixam de abrir para toda a equipe dele. Os dados continuam no Drive do cliente.</li>
-          <li><b>Liberar conta</b>: libera alguém manualmente, sem pedido.</li>
+          <li><b>Busca</b> por nome, e-mail, empresa, cidade, WhatsApp ou anotação; <b>filtros</b> (Todos, Ativos, Vencendo, Vencidos, Bloqueados) e <b>ordem</b> (mais recentes, nome, vencimento, mais empresas).</li>
+          <li>Cada cliente mostra a empresa, a cidade, o WhatsApp, <b>quantas empresas usa do limite</b>, a validade, desde quando é cliente, as empresas dele (com número de aniversariantes e último acesso) e as suas anotações.</li>
+          <li>Botões: <b>Editar</b>, <b>Renovar</b>, <b>WhatsApp</b>, <b>E-mail</b>, <b>Reenviar acesso</b> (manda de novo a mensagem com o link do app), <b>Bloquear</b>/<b>Liberar de novo</b> e <b>Remover</b>. Bloquear e remover pedem confirmação.</li>
+          <li><b>Novo cliente</b> (no alto): libera uma conta sem pedido.</li>
         </ul>
       </div>
+      <figure class="tela"><img src="img/st-dev-painel-clientes.png" alt="Central de clientes"><figcaption>Resumo e aba Clientes</figcaption></figure>
     </div>
+    <div class="par inv">
+      <figure class="tela recorte"><img src="img/st-dev-form-cliente.png" alt="Formulário do cliente"><figcaption>Novo cliente / editar</figcaption></figure>
+      <div>
+        <h3>Cadastro do cliente</h3>
+        <ul class="acoes">
+          <li><b>E-mail Google</b> (é a conta que fica liberada), <b>nome</b>, <b>WhatsApp</b>, <b>empresa</b> e <b>cidade</b>.</li>
+          <li><b>Pode criar até</b>: limite de empresas dessa conta.</li>
+          <li><b>Válido até</b>: use os atalhos <b>+1 mês</b>, <b>+6 meses</b>, <b>+1 ano</b> ou <b>Sem vencimento</b>. Quando vence, as empresas do cliente deixam de abrir até você renovar.</li>
+          <li><b>Anotações</b>: só você vê (pagamento, plano, contato do financeiro…).</li>
+        </ul>
+        <h3>Renovar</h3>
+        <p>Escolha +1 mês, +3 meses, +6 meses, +1 ano ou sem vencimento. O prazo conta <b>a partir do vencimento atual</b> (se ainda não venceu) ou de hoje. Renovar também libera a conta, se estiver bloqueada.</p>
+        <figure class="tela recorte"><img src="img/st-dev-renovar.png" alt="Renovar cliente"></figure>
+      </div>
+    </div>
+    <div class="par">
+      <div>
+        <h3>Aba Pedidos</h3>
+        <p>Todo pedido feito pelo app fica guardado aqui, além de chegar no seu WhatsApp. Assim, nenhum pedido se perde.</p>
+        <ul class="acoes">
+          <li><b>Liberar</b>: abre o cadastro já preenchido com os dados do pedido.</li>
+          <li><b>WhatsApp</b>: conversa com quem pediu.</li>
+          <li><b>Descartar</b>: tira o pedido da lista (se a pessoa pedir de novo, ele volta).</li>
+        </ul>
+        <h3>Aba Empresas</h3>
+        <p>Todas as empresas cadastradas pelos clientes, com cidade, dono (e a situação dele), aniversariantes ativos, usuários, último acesso e se os stories automáticos estão ligados. A lista é atualizada quando alguém da equipe abre o app.</p>
+        <div class="caixa dica"><i class="fa-solid fa-lock"></i><div>Os dados das pessoas continuam só no Drive de cada cliente. O painel recebe apenas o nome e a cidade da empresa e os números.</div></div>
+        <h3>Abas Robô e Configuração</h3>
+        <p><b>Robô</b>: situação do robô dos stories e os dados do app da Meta. <b>Configuração</b>: link do app para enviar aos clientes, lista de liberação, planilhas e manuais.</p>
+      </div>
+      <div>
+        <figure class="tela recorte"><img src="img/st-dev-painel-pedidos.png" alt="Pedidos"><figcaption>Pedidos aguardando</figcaption></figure>
+        <figure class="tela recorte" style="margin-top:16px"><img src="img/st-dev-painel-empresas.png" alt="Empresas"><figcaption>Empresas dos clientes</figcaption></figure>
+      </div>
+    </div>
+    <div class="caixa atencao"><i class="fa-solid fa-robot"></i><div>As abas <b>Pedidos</b> e <b>Empresas</b> dependem do robô. Depois desta atualização, rode de novo <code>.\publicar.ps1 -Robo</code> para o robô aprender a guardar os pedidos e as empresas.</div></div>
   </section>
 
   <section class="passo" id="robo">
