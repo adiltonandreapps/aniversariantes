@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Guia do desenvolvedor – liberar contas | Aniversariantes</title>
+<title>Manual do desenvolvedor | Aniversariantes</title>
 <link rel="icon" href="../icones/icone-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
@@ -15,12 +15,170 @@
 <header class="topo"><div class="dentro">
   <a class="voltar" href="../"><i class="fa-solid fa-arrow-left"></i> Voltar ao app</a><br>
   <span class="selo">SÓ PARA O DESENVOLVEDOR</span>
-  <h1>Como liberar uma conta (1 minuto)</h1>
-  <p>O cliente envia o pedido pelo app. Você recebe uma mensagem com um link, toca nele e libera.</p>
+  <h1>Manual do desenvolvedor</h1>
+  <p>Tudo para publicar, configurar e administrar o app Aniversariantes: Google Cloud, site, lista de liberação, robô dos stories, app da Meta, clientes e solução de problemas.</p>
 </div></header>
 <main>
-  <section class="passo" style="margin-top:24px">
-    <h2><span class="num">1</span> Abrir o link do pedido</h2>
+  <nav class="indice">
+    <h2>Neste manual</h2>
+    <ol>
+      <li><a href="#contas">Onde fica cada coisa</a></li>
+      <li><a href="#cloud">Google Cloud (uma vez)</a></li>
+      <li><a href="#config">Configurar o site</a></li>
+      <li><a href="#publicar">Publicar o site</a></li>
+      <li><a href="#lista">Ligar a lista de liberação</a></li>
+      <li><a href="#robo">Robô dos stories</a></li>
+      <li><a href="#meta">App da Meta (Instagram)</a></li>
+      <li><a href="#liberar">Liberar um cliente</a></li>
+      <li><a href="#clientes">Central de clientes</a></li>
+      <li><a href="#atualizar">Atualizar o app</a></li>
+      <li><a href="#problemas">Problemas comuns</a></li>
+    </ol>
+  </nav>
+
+  <section class="passo" id="contas">
+    <h2><span class="num">1</span> Onde fica cada coisa</h2>
+    <table class="tabela">
+      <tr><th>O quê</th><th>Onde</th><th>Quem acessa</th></tr>
+      <tr><td><b>Código do app</b></td><td>GitHub <code>adiltonandreapps/aniversariantes</code>; pasta <code>C:\Aniversariantes</code></td><td>Você</td></tr>
+      <tr><td><b>Site (app online)</b></td><td>GitHub Pages: <code>https://adiltonandreapps.github.io/aniversariantes/</code></td><td>Todos (o link do app)</td></tr>
+      <tr><td><b>Login do Google do app</b></td><td>Google Cloud, projeto <b>Aniversariantes</b> (conta adiltonandreapps@gmail.com)</td><td>Você</td></tr>
+      <tr><td><b>Lista de liberação</b></td><td>Planilhas "Aniversariantes – Licenças (privado)" e "(público)" no seu Drive</td><td>Privada: só você. Pública: só códigos</td></tr>
+      <tr><td><b>Robô dos stories</b></td><td>Apps Script "Aniversariantes - Robo dos stories" na sua conta, com uma planilha e uma pasta próprias</td><td>Só você</td></tr>
+      <tr><td><b>Dados de cada empresa</b></td><td>Google Drive do cliente: pasta "Aniversariantes – nome da empresa"</td><td>A equipe do cliente (você <b>não</b> acessa)</td></tr>
+      <tr><td><b>Configuração do site</b></td><td><code>docs\config-loja.js</code> (não vem no zip; o seu fica guardado)</td><td>Você</td></tr>
+    </table>
+    <div class="caixa dica"><i class="fa-solid fa-shield-halved"></i><div>O app de cada cliente só enxerga os arquivos que ele mesmo criou ou que o cliente escolheu (permissão "drive.file"). Você controla <b>quem pode usar</b>, mas não vê os aniversariantes de ninguém.</div></div>
+  </section>
+
+  <section class="passo" id="cloud">
+    <h2><span class="num">2</span> Google Cloud (uma vez só, grátis)</h2>
+    <p>Em <b>console.cloud.google.com</b>, com a conta <b>adiltonandreapps@gmail.com</b>. Não precisa de cobrança nem de cartão.</p>
+    <ol class="acoes">
+      <li><b>Projeto</b>: <i>Selecionar projeto › Novo projeto</i> › nome <b>Aniversariantes</b>.</li>
+      <li><b>APIs</b> (<i>APIs e serviços › Biblioteca</i>): ative <b>Google Drive API</b>, <b>Google Sheets API</b> e <b>Google Picker API</b>.</li>
+      <li><b>Tela de consentimento</b> (<i>Google Auth Platform</i>): tipo <b>Externo</b>; nome <b>Aniversariantes</b>; página inicial <code>https://adiltonandreapps.github.io/aniversariantes/</code>; política de privacidade <code>…/aniversariantes/privacidade.html</code>; escopos <code>drive.file</code>, <code>userinfo.email</code>, <code>userinfo.profile</code> e <code>openid</code> (todos não sensíveis).</li>
+      <li>Enquanto estiver em <b>Teste</b>, só entram os e-mails da lista <b>Usuários de teste</b>. Quando estiver tudo certo, clique em <b>Publicar app</b> para qualquer pessoa entrar.</li>
+      <li><b>ID do cliente OAuth</b> (<i>Credenciais › Criar credenciais</i>): tipo <b>Aplicativo da Web</b>; origem JavaScript <code>https://adiltonandreapps.github.io</code>. Copie o ID (termina em <code>.apps.googleusercontent.com</code>).</li>
+      <li><b>Chave de API</b>: restrinja a <b>Sites</b> <code>https://adiltonandreapps.github.io/*</code> e às APIs <b>Google Picker API</b> e <b>Google Sheets API</b>.</li>
+      <li><b>Número do projeto</b>: no painel do projeto.</li>
+    </ol>
+  </section>
+
+  <section class="passo" id="config">
+    <h2><span class="num">3</span> Configurar o site</h2>
+    <p>Abra <code>C:\Aniversariantes\docs\config-loja.js</code> no Bloco de Notas e preencha:</p>
+<pre class="codigo">window.CONFIG_LOJA = {
+  CLIENT_ID: '1234567890-xxxx.apps.googleusercontent.com',
+  API_KEY: 'AIza…',
+  APP_ID: '1234567890',                       // número do projeto
+  DEV_EMAIL: 'adiltonandreapps@gmail.com',    // só esta conta vê o painel
+  DEV_WHATSAPP: '5569XXXXXXXXX',              // recebe os pedidos de liberação
+  DEV_CONTATO: 'adiltonandre@gmail.com',      // e-mail para pedidos e ajuda
+  LICENCAS_ID: '',                            // passo 5
+  ROBO_URL: ''                                // preenchido pelo .\publicar.ps1 -Robo
+};</pre>
+    <div class="caixa dica"><i class="fa-solid fa-circle-info"></i><div>Esses valores <b>não são segredos</b> (o Google exige que fiquem na página); as restrições da chave e das origens é que protegem. O zip de atualização <b>não traz</b> este arquivo, então o seu nunca é apagado.</div></div>
+  </section>
+
+  <section class="passo" id="publicar">
+    <h2><span class="num">4</span> Publicar o site</h2>
+<pre class="codigo">cd C:\Aniversariantes
+Get-ChildItem -Recurse | Unblock-File
+.\publicar.ps1 -Loja</pre>
+    <ol class="acoes">
+      <li>O script guarda uma cópia do código em <code>backups\</code>, gera o site em <code>docs\</code>, envia ao GitHub (nunca força nem apaga o que está lá) e liga o <b>GitHub Pages</b> na pasta <code>/docs</code>.</li>
+      <li>O Pages gratuito exige o repositório <b>público</b>. O código não tem dados de clientes nem senhas; a chave secreta da Meta fica só no robô.</li>
+      <li>Em 1 a 2 minutos o app fica no ar em <b>https://adiltonandreapps.github.io/aniversariantes/</b>.</li>
+    </ol>
+    <table class="tabela">
+      <tr><th>Comando</th><th>O que faz</th></tr>
+      <tr><td><code>.\publicar.ps1 -Loja</code></td><td>Gera e publica o site (o mais usado)</td></tr>
+      <tr><td><code>.\publicar.ps1 -Robo</code></td><td>Atualiza o robô dos stories e depois publica o site</td></tr>
+      <tr><td><code>.\publicar.ps1</code></td><td>Versão Apps Script (app da Câmara) e GitHub</td></tr>
+      <tr><td><code>-Mensagem "texto"</code></td><td>Descrição da mudança no GitHub (opcional)</td></tr>
+    </table>
+  </section>
+
+  <section class="passo" id="lista">
+    <h2><span class="num">5</span> Ligar a lista de liberação (uma vez)</h2>
+    <ol class="acoes">
+      <li>Abra o app com a sua conta e toque no <b>escudinho</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i>. O painel cria as duas planilhas de liberação no seu Drive.</li>
+      <li>Aparece o aviso <b>"Falta 1 passo"</b> com um ID. Toque em <b>Copiar ID</b> e cole em <code>LICENCAS_ID</code> no <code>docs\config-loja.js</code>.</li>
+      <li>Publique de novo: <code>.\publicar.ps1 -Loja</code>. A partir daí, só contas liberadas por você cadastram empresas; colegas convidados por uma empresa liberada entram sem pedido.</li>
+    </ol>
+  </section>
+
+
+  <section class="passo" id="robo">
+    <h2><span class="num">6</span> Robô dos stories: publicar (uma vez)</h2>
+    <p>O robô é um Apps Script <b>na sua conta</b> (adiltonandreapps@gmail.com). Ele publica de hora em hora os stories das empresas que ligaram o recurso. É gratuito.</p>
+    <ol class="acoes">
+      <li>No PowerShell, na pasta <code>C:\Aniversariantes</code>, rode:<br><code>Get-ChildItem -Recurse | Unblock-File</code><br><code>.\publicar.ps1 -Robo</code></li>
+      <li>O script cria o projeto do robô, envia o código e publica. O <b>endereço do robô</b> é gravado sozinho no <code>docs\config-loja.js</code>, e o site é publicado em seguida.</li>
+      <li>Na primeira vez, o script abre o <b>editor do robô</b>. No alto, escolha a função <b>instalar</b> e clique em <b>Executar</b>. Autorize com a sua conta; se aparecer "App não verificado", clique em <i>Avançado › Acessar</i>.</li>
+      <li>No app, abra o painel (escudinho) e toque na aba <b>Robô</b>. Deve aparecer <span class="btn-ex verde">rodando de hora em hora</span>.</li>
+    </ol>
+    <div class="caixa dica"><i class="fa-solid fa-rotate"></i><div>Para atualizar o robô depois (código novo), rode de novo <code>.\publicar.ps1 -Robo</code>. O endereço continua o mesmo.</div></div>
+  </section>
+
+  <section class="passo" id="meta">
+    <h2><span class="num">7</span> Criar o app na Meta (para o Instagram)</h2>
+    <p>Para as empresas conectarem o Instagram, o robô precisa de um app seu na Meta. Os apps novos da Meta usam o <b>login unificado ("Unified login")</b>. Os nomes dos menus podem mudar um pouco; procure pelos termos entre aspas.</p>
+    <h3>1. Portfólio empresarial</h3>
+    <ol class="acoes">
+      <li>Entre em <b>business.facebook.com</b> com o seu Facebook e crie um <b>portfólio empresarial</b> (ex.: "Adilton Andre Apps"), se ainda não tiver.</li>
+    </ol>
+    <h3>2. Criar o app</h3>
+    <ol class="acoes">
+      <li>Entre em <b>developers.facebook.com</b> › <b>Meus apps</b> › <b>Criar app</b>.</li>
+      <li>Nome: <b>Aniversariantes</b>. E-mail de contato: o seu.</li>
+      <li>Caso de uso: <b>"Gerenciar mensagens e conteúdo no Instagram"</b> ("Manage messaging &amp; content on Instagram").</li>
+      <li>Vincule o app ao seu <b>portfólio empresarial</b>. Sem isso, a opção de login unificado não aparece.</li>
+    </ol>
+    <h3>3. Configurar o login unificado</h3>
+    <ol class="acoes">
+      <li>No painel do app: <b>Casos de uso</b> › <b>Manage messaging &amp; content on Instagram</b> › <b>Personalizar</b> › <b>"API setup with Unified login"</b>.</li>
+      <li>Em <b>Configure your app</b>, clique em <b>Create new configuration</b>.</li>
+      <li>Em <b>Edit permissions</b>, deixe <b>instagram_basic</b> e <b>instagram_content_publish</b> (a Meta inclui <i>instagram_manage_messages</i> como obrigatória; o robô não usa). Desmarque o que for opcional, como anúncios e comentários.</li>
+      <li>Se houver a opção de <b>validade do token</b>, escolha <b>"Nunca expira"</b>. Se escolher outra, o robô avisa a empresa por e-mail antes de vencer.</li>
+      <li>Clique em <b>Use this configuration</b>. Em <b>Redirect URL</b>, cole o <b>endereço do robô</b> (copie no painel do app, aba Robô) e salve.</li>
+      <li>Copie o <b>ID da configuração</b> (config_id). Ele aparece na configuração e dentro do "Login URL", depois de <code>config_id=</code>.</li>
+      <li>Se a Meta pedir <b>Webhooks</b>, use o mesmo endereço do robô como <i>Callback URL</i> e <code>aniversariantes</code> como <i>Verify token</i>. O robô responde à verificação.</li>
+    </ol>
+    <h3>4. Colar os dados no robô</h3>
+    <div class="par">
+      <div>
+        <ol class="acoes">
+          <li>No painel do app da Meta: <b>Configurações do app</b> › <b>Básico</b>. Copie o <b>ID do app</b> e a <b>Chave secreta do app</b> (clique em "Mostrar").</li>
+          <li>Em <b>Configurações do app › Básico</b>, preencha também a <b>URL da Política de Privacidade</b> (<code>https://adiltonandreapps.github.io/aniversariantes/privacidade.html</code>) e as <b>instruções de exclusão de dados</b> (<code>…/privacidade.html#exclusao</code>).</li>
+          <li>No app Aniversariantes: painel (escudinho) › aba <b>Robô</b>. Cole o <b>ID do app</b>, o <b>ID da configuração</b> e a <b>chave secreta</b>, e toque em <b>Salvar dados da Meta</b>.</li>
+          <li>Deve aparecer <span class="btn-ex verde">app da Meta configurado</span>. A chave secreta fica só no robô e nunca vai para o GitHub.</li>
+        </ol>
+      </div>
+      <figure class="tela recorte"><img src="img/st-dev-robo.png" alt="Robô dos stories no painel do desenvolvedor"><figcaption>Painel › aba Robô</figcaption></figure>
+    </div>
+    <h3>5. Testar com uma conta (antes da aprovação)</h3>
+    <ol class="acoes">
+      <li>Enquanto o app não for aprovado, só funcionam contas com função no app. Em <b>API setup with Unified login</b> › <b>Generate access tokens</b>, adicione a conta do Instagram como <b>Instagram Tester</b>.</li>
+      <li>Aceite o convite no Instagram <b>pelo navegador</b>: <i>Configurações › Permissões do site › Apps e sites › Convites de testador</i>.</li>
+      <li>No app Aniversariantes, numa empresa de teste: <i>Ajustes › Redes sociais › Conectar o Instagram da empresa</i>, ligue os stories e toque em <b>Publicar os de hoje agora</b> (com um aniversariante de hoje). Confira o story no Instagram.</li>
+    </ol>
+    <h3>6. Pedir a aprovação (Análise do app)</h3>
+    <ol class="acoes">
+      <li>Faça a <b>verificação da empresa</b> no portfólio empresarial (documento/CNPJ ou MEI).</li>
+      <li>Em <b>Análise do app</b> › <b>Permissões e recursos</b>, peça <b>Acesso avançado</b> para <b>instagram_basic</b> e <b>instagram_content_publish</b>.</li>
+      <li>Para cada permissão, explique o uso e envie um <b>vídeo curto</b> da tela: conectar o Instagram no app, ligar os stories e o story publicado. Texto sugerido:<br>
+        <i>"Aniversariantes is a birthday app for companies' HR teams. The company connects its own Instagram professional account. We use instagram_basic to show which account is connected and instagram_content_publish to publish, at the time chosen by the company, a story with the birthday card of each employee whose birthday is that day. We do not read messages, comments or followers."</i></li>
+      <li>Depois de aprovado, mude o app para o modo <b>Ativo (Live)</b>. A partir daí, qualquer empresa liberada conecta o Instagram sozinha.</li>
+    </ol>
+    <div class="caixa atencao"><i class="fa-solid fa-triangle-exclamation"></i><div>A análise da Meta costuma levar alguns dias e pode pedir ajustes. Enquanto isso, o <b>status do WhatsApp</b> automático já funciona para todos, porque não depende da Meta.</div></div>
+  </section>
+
+  <section class="passo" id="liberar">
+    <h2><span class="num">8</span> Liberar um cliente (1 minuto)</h2>
+    <p>O cliente abre o link do app, entra com o Google e toca em <b>Enviar pedido</b>. Você recebe o pedido no WhatsApp (e na aba <b>Pedidos</b> da central, se o robô estiver publicado).</p>
+    <h3>1. Abrir o link do pedido</h3>
     <div class="par">
       <div>
         <p>O pedido chega no seu WhatsApp (ou e-mail) com nome, empresa, cidade, WhatsApp e e-mail do cliente, e termina com <b>"Para liberar, toque aqui"</b> e um link.</p>
@@ -32,9 +190,8 @@
       </div>
       <figure class="tela recorte"><img src="img/dev-01-link.png" alt="Tela pedido de liberação"></figure>
     </div>
-  </section>
-  <section class="passo">
-    <h2><span class="num">2</span> Conferir e liberar</h2>
+  
+    <h3>2. Conferir e liberar</h3>
     <div class="par inv">
       <figure class="tela"><img src="img/dev-02-pedido.png" alt="Formulário preenchido com o pedido"></figure>
       <div>
@@ -46,9 +203,8 @@
         <p>Toque em <span class="btn-ex verde"><i class="fa-solid fa-check"></i> Liberar</span>.</p>
       </div>
     </div>
-  </section>
-  <section class="passo">
-    <h2><span class="num">3</span> Avisar o cliente</h2>
+  
+    <h3>3. Avisar o cliente</h3>
     <div class="par">
       <div>
         <p>Aparece <b>Conta liberada!</b>. Toque em <span class="btn-ex verde"><i class="fa-brands fa-whatsapp"></i> Avisar o cliente pelo WhatsApp</span>: a mensagem já vai pronta, com o link do app e do Manual 2.</p>
@@ -56,9 +212,11 @@
       </div>
       <figure class="tela recorte"><img src="img/dev-03-liberado.png" alt="Conta liberada"></figure>
     </div>
+  
   </section>
+
   <section class="passo" id="clientes">
-    <h2><span class="num">4</span> Central de clientes</h2>
+    <h2><span class="num">9</span> Central de clientes</h2>
     <p>Entre no app com a sua conta e toque no <b>escudinho discreto</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i> no canto da tela de empresas (ou em <i>Minha conta</i>). Só a conta do desenvolvedor vê esse botão e abre o painel; o robô também recusa qualquer outra conta.</p>
     <div class="par">
       <div>
@@ -112,71 +270,39 @@
     <div class="caixa atencao"><i class="fa-solid fa-robot"></i><div>As abas <b>Pedidos</b> e <b>Empresas</b> dependem do robô. Depois desta atualização, rode de novo <code>.\publicar.ps1 -Robo</code> para o robô aprender a guardar os pedidos e as empresas.</div></div>
   </section>
 
-  <section class="passo" id="robo">
-    <h2><span class="num"><i class="fa-solid fa-robot"></i></span> Robô dos stories: publicar (uma vez)</h2>
-    <p>O robô é um Apps Script <b>na sua conta</b> (adiltonandreapps@gmail.com). Ele publica de hora em hora os stories das empresas que ligaram o recurso. É gratuito.</p>
+  <section class="passo" id="atualizar">
+    <h2><span class="num">10</span> Atualizar o app</h2>
     <ol class="acoes">
-      <li>No PowerShell, na pasta <code>C:\Aniversariantes</code>, rode:<br><code>Get-ChildItem -Recurse | Unblock-File</code><br><code>.\publicar.ps1 -Robo</code></li>
-      <li>O script cria o projeto do robô, envia o código e publica. O <b>endereço do robô</b> é gravado sozinho no <code>docs\config-loja.js</code>, e o site é publicado em seguida.</li>
-      <li>Na primeira vez, o script abre o <b>editor do robô</b>. No alto, escolha a função <b>instalar</b> e clique em <b>Executar</b>. Autorize com a sua conta; se aparecer "App não verificado", clique em <i>Avançado › Acessar</i>.</li>
-      <li>No app, abra o painel (escudinho) e desça até <b>Robô dos stories</b>. Deve aparecer <span class="btn-ex verde">rodando de hora em hora</span>.</li>
+      <li>Recebeu um zip novo? Extraia em <code>C:\Aniversariantes</code> (substituindo os arquivos).</li>
+      <li>Desbloqueie os arquivos baixados: <code>Get-ChildItem -Recurse | Unblock-File</code>.</li>
+      <li>Rode <code>.\publicar.ps1 -Robo</code> se a mudança envolver o robô (o aviso da atualização diz), ou <code>.\publicar.ps1 -Loja</code> para o resto.</li>
+      <li>O app instalado nos celulares se atualiza sozinho na próxima abertura.</li>
     </ol>
-    <div class="caixa dica"><i class="fa-solid fa-rotate"></i><div>Para atualizar o robô depois (código novo), rode de novo <code>.\publicar.ps1 -Robo</code>. O endereço continua o mesmo.</div></div>
+    <div class="caixa ok"><i class="fa-solid fa-life-ring"></i><div>Antes de enviar, o script sempre guarda uma cópia do código em <code>backups\codigo-local_data.zip</code>. Se algo der errado, o código anterior está lá.</div></div>
   </section>
 
-  <section class="passo" id="meta">
-    <h2><span class="num"><i class="fa-brands fa-meta"></i></span> Criar o app na Meta (para o Instagram)</h2>
-    <p>Para as empresas conectarem o Instagram, o robô precisa de um app seu na Meta. Os apps novos da Meta usam o <b>login unificado ("Unified login")</b>. Os nomes dos menus podem mudar um pouco; procure pelos termos entre aspas.</p>
-    <h3>1. Portfólio empresarial</h3>
-    <ol class="acoes">
-      <li>Entre em <b>business.facebook.com</b> com o seu Facebook e crie um <b>portfólio empresarial</b> (ex.: "Adilton Andre Apps"), se ainda não tiver.</li>
-    </ol>
-    <h3>2. Criar o app</h3>
-    <ol class="acoes">
-      <li>Entre em <b>developers.facebook.com</b> › <b>Meus apps</b> › <b>Criar app</b>.</li>
-      <li>Nome: <b>Aniversariantes</b>. E-mail de contato: o seu.</li>
-      <li>Caso de uso: <b>"Gerenciar mensagens e conteúdo no Instagram"</b> ("Manage messaging &amp; content on Instagram").</li>
-      <li>Vincule o app ao seu <b>portfólio empresarial</b>. Sem isso, a opção de login unificado não aparece.</li>
-    </ol>
-    <h3>3. Configurar o login unificado</h3>
-    <ol class="acoes">
-      <li>No painel do app: <b>Casos de uso</b> › <b>Manage messaging &amp; content on Instagram</b> › <b>Personalizar</b> › <b>"API setup with Unified login"</b>.</li>
-      <li>Em <b>Configure your app</b>, clique em <b>Create new configuration</b>.</li>
-      <li>Em <b>Edit permissions</b>, deixe <b>instagram_basic</b> e <b>instagram_content_publish</b> (a Meta inclui <i>instagram_manage_messages</i> como obrigatória; o robô não usa). Desmarque o que for opcional, como anúncios e comentários.</li>
-      <li>Se houver a opção de <b>validade do token</b>, escolha <b>"Nunca expira"</b>. Se escolher outra, o robô avisa a empresa por e-mail antes de vencer.</li>
-      <li>Clique em <b>Use this configuration</b>. Em <b>Redirect URL</b>, cole o <b>endereço do robô</b> (copie no painel do app, em Robô dos stories) e salve.</li>
-      <li>Copie o <b>ID da configuração</b> (config_id). Ele aparece na configuração e dentro do "Login URL", depois de <code>config_id=</code>.</li>
-      <li>Se a Meta pedir <b>Webhooks</b>, use o mesmo endereço do robô como <i>Callback URL</i> e <code>aniversariantes</code> como <i>Verify token</i>. O robô responde à verificação.</li>
-    </ol>
-    <h3>4. Colar os dados no robô</h3>
-    <div class="par">
-      <div>
-        <ol class="acoes">
-          <li>No painel do app da Meta: <b>Configurações do app</b> › <b>Básico</b>. Copie o <b>ID do app</b> e a <b>Chave secreta do app</b> (clique em "Mostrar").</li>
-          <li>Em <b>Configurações do app › Básico</b>, preencha também a <b>URL da Política de Privacidade</b> (<code>https://adiltonandreapps.github.io/aniversariantes/privacidade.html</code>) e as <b>instruções de exclusão de dados</b> (<code>…/privacidade.html#exclusao</code>).</li>
-          <li>No app Aniversariantes: painel › <b>Robô dos stories</b>. Cole o <b>ID do app</b>, o <b>ID da configuração</b> e a <b>chave secreta</b>, e toque em <b>Salvar dados da Meta</b>.</li>
-          <li>Deve aparecer <span class="btn-ex verde">app da Meta configurado</span>. A chave secreta fica só no robô e nunca vai para o GitHub.</li>
-        </ol>
-      </div>
-      <figure class="tela recorte"><img src="img/st-dev-robo.png" alt="Robô dos stories no painel do desenvolvedor"><figcaption>Painel › Robô dos stories</figcaption></figure>
-    </div>
-    <h3>5. Testar com uma conta (antes da aprovação)</h3>
-    <ol class="acoes">
-      <li>Enquanto o app não for aprovado, só funcionam contas com função no app. Em <b>API setup with Unified login</b> › <b>Generate access tokens</b>, adicione a conta do Instagram como <b>Instagram Tester</b>.</li>
-      <li>Aceite o convite no Instagram <b>pelo navegador</b>: <i>Configurações › Permissões do site › Apps e sites › Convites de testador</i>.</li>
-      <li>No app Aniversariantes, numa empresa de teste: <i>Ajustes › Redes sociais › Conectar o Instagram da empresa</i>, ligue os stories e toque em <b>Publicar os de hoje agora</b> (com um aniversariante de hoje). Confira o story no Instagram.</li>
-    </ol>
-    <h3>6. Pedir a aprovação (Análise do app)</h3>
-    <ol class="acoes">
-      <li>Faça a <b>verificação da empresa</b> no portfólio empresarial (documento/CNPJ ou MEI).</li>
-      <li>Em <b>Análise do app</b> › <b>Permissões e recursos</b>, peça <b>Acesso avançado</b> para <b>instagram_basic</b> e <b>instagram_content_publish</b>.</li>
-      <li>Para cada permissão, explique o uso e envie um <b>vídeo curto</b> da tela: conectar o Instagram no app, ligar os stories e o story publicado. Texto sugerido:<br>
-        <i>"Aniversariantes is a birthday app for companies' HR teams. The company connects its own Instagram professional account. We use instagram_basic to show which account is connected and instagram_content_publish to publish, at the time chosen by the company, a story with the birthday card of each employee whose birthday is that day. We do not read messages, comments or followers."</i></li>
-      <li>Depois de aprovado, mude o app para o modo <b>Ativo (Live)</b>. A partir daí, qualquer empresa liberada conecta o Instagram sozinha.</li>
-    </ol>
-    <div class="caixa atencao"><i class="fa-solid fa-triangle-exclamation"></i><div>A análise da Meta costuma levar alguns dias e pode pedir ajustes. Enquanto isso, o <b>status do WhatsApp</b> automático já funciona para todos, porque não depende da Meta.</div></div>
+  <section class="passo" id="problemas">
+    <h2><span class="num">11</span> Problemas comuns</h2>
+    <table class="tabela problemas">
+      <tr><th>O que aparece</th><th>O que fazer</th></tr>
+      <tr><td>PowerShell: "não está assinado digitalmente" / "não pode ser carregado"</td><td>Rode <code>Get-ChildItem -Recurse | Unblock-File</code> (ou <code>powershell -ExecutionPolicy Bypass -File .\publicar.ps1 -Loja</code>).</td></tr>
+      <tr><td>clasp: "The caller does not have permission" ou "Apps Script API not enabled"</td><td>Ative a API em <b>script.google.com/home/usersettings</b> com a conta adiltonandreapps@gmail.com e rode de novo.</td></tr>
+      <tr><td>clasp: "Content directory is a symlink"</td><td>Já resolvido no <code>publicar.ps1</code> atual (ele entra na pasta pelo caminho real). Use sempre o script mais recente.</td></tr>
+      <tr><td>"O Google não verificou este app" ao autorizar o robô</td><td>Normal para scripts próprios: <i>Avançado › Acessar Aniversariantes - Robo dos stories</i> e permitir.</td></tr>
+      <tr><td>O site abre com "Configuração pendente"</td><td>Falta o <code>CLIENT_ID</code> no <code>docs\config-loja.js</code> (passo 3). Preencha e publique.</td></tr>
+      <tr><td>GitHub Pages mostra 404</td><td>O repositório precisa ser <b>público</b> e o Pages ligado em <i>Settings › Pages › main /docs</i>. Espere 1–2 minutos depois de publicar.</td></tr>
+      <tr><td>Um cliente não consegue entrar com o Google ("acesso bloqueado")</td><td>A tela de consentimento está em <b>Teste</b>: adicione o e-mail em <i>Usuários de teste</i> ou clique em <b>Publicar app</b> (passo 2).</td></tr>
+      <tr><td>Cliente vê "Peça a liberação" mesmo liberado</td><td>Confira se o e-mail liberado é exatamente o da conta Google que ele usa. Peça para tocar em <b>Já fui liberado(a): verificar</b>.</td></tr>
+      <tr><td>Empresa de um cliente "indisponível"</td><td>A liberação do dono está bloqueada ou vencida: <b>Renovar</b> ou <b>Liberar de novo</b> na central de clientes.</td></tr>
+      <tr><td>Cliente esqueceu o PIN</td><td>Na tela do PIN: <b>Esqueci o PIN</b> (confirma com a conta Google e cria outro). Ou o administrador da empresa toca em <b>Pedir PIN novo</b>.</td></tr>
+      <tr><td>Envio pela API do WhatsApp falha no navegador</td><td>Na Evolution API, libere o endereço <code>https://adiltonandreapps.github.io</code> (CORS). Os botões manuais continuam funcionando.</td></tr>
+      <tr><td>Robô: abas Pedidos/Empresas vazias ou "não consegui falar com o robô"</td><td>Rode <code>.\publicar.ps1 -Robo</code> e, na primeira vez, execute <b>instalar</b> no editor do robô. Confira na aba <b>Robô</b> se aparece "rodando de hora em hora".</td></tr>
+      <tr><td>Stories: etiqueta "erro" na lista da empresa</td><td>Toque na etiqueta para ver o motivo. Acesso expirado: <b>Trocar conta / reconectar</b>. WhatsApp: confira a API e se a instância está conectada. O robô tenta até 3 vezes.</td></tr>
+      <tr><td>"Conectar Instagram" não aparece para o cliente</td><td>Faltam os dados da Meta no robô (aba <b>Robô</b>, passo 7). Antes da aprovação da Meta, só contas cadastradas como <i>Instagram Tester</i> conseguem conectar.</td></tr>
+    </table>
+    <div class="caixa dica"><i class="fa-solid fa-camera"></i><div>Se aparecer algo diferente, tire um print da tela inteira (PowerShell ou app) e envie junto com o que você estava fazendo.</div></div>
   </section>
 </main>
-<footer class="rodape"><div class="dentro">Aniversariantes · Guia do desenvolvedor</div></footer>
+<footer class="rodape"><div class="dentro">Aniversariantes · Manual do desenvolvedor · Adilton Andre</div></footer>
 </body>
 </html>

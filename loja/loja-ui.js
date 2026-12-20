@@ -516,7 +516,8 @@ function desenharPainelDev() {
   const num = (v, rot, ic, alvo, cls) => '<button type="button" class="dev-num ' + (cls || '') + '" data-ir="' + alvo + '"><i class="' + ic + '"></i><b>' + v + '</b><span>' + rot + '</span></button>';
   box.innerHTML =
     '<div class="barra"><button class="btn btn-sec" id="devVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>' +
-    '<button class="btn btn-prim" id="devNovo" style="margin-left:auto"><i class="fa-solid fa-user-plus"></i> Novo cliente</button></div>' +
+    '<a class="btn btn-sec" href="manual/desenvolvedor.html" target="_blank" rel="noopener" title="Manual do desenvolvedor" style="margin-left:auto"><i class="fa-solid fa-book"></i> Manual</a>' +
+    '<button class="btn btn-prim" id="devNovo"><i class="fa-solid fa-user-plus"></i> Novo cliente</button></div>' +
     '<h2 class="titulo"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</h2>' +
     (configurado ? '' : '<div class="aviso-linha" style="display:block;margin-bottom:10px"><b>Falta 1 passo para a liberação funcionar:</b> copie o ID abaixo para <code>LICENCAS_ID</code> no <code>docs\\config-loja.js</code> e publique de novo (<code>.\\publicar.ps1 -Loja</code>).' +
       '<br><input readonly id="devIdPub" value="' + esc(lic.ids.publico) + '" style="margin-top:8px"><button class="btn btn-sec btn-peq" id="devCopiar" style="margin-top:6px"><i class="fa-solid fa-copy"></i> Copiar ID</button></div>') +
@@ -709,7 +710,7 @@ function devAbaConfig(c, lic, rob) {
     '<h3 style="margin-top:16px"><i class="fa-solid fa-robot"></i> Robô</h3>' +
     '<p>' + (CFG_LOJA.ROBO_URL ? (rob && rob.erro ? '<span class="chip erro">sem resposta</span> ' + esc(rob.erro) : '<span class="chip ok">no ar</span>') : '<span class="chip">não publicado</span> rode <code>.\\publicar.ps1 -Robo</code>') + '</p>' +
     '<h3 style="margin-top:16px"><i class="fa-solid fa-book"></i> Manuais</h3>' +
-    '<p class="dica"><a href="manual/desenvolvedor.html" target="_blank">Guia do desenvolvedor</a> · <a href="manual/liberacao.html" target="_blank">Manual 1 (liberação)</a> · <a href="manual/uso.html" target="_blank">Manual 2 (uso)</a> · <a href="privacidade.html" target="_blank">Privacidade</a></p></div>';
+    '<p class="dica"><a href="manual/desenvolvedor.html" target="_blank">Manual do desenvolvedor</a> · <a href="manual/liberacao.html" target="_blank">Manual 1 (liberação)</a> · <a href="manual/uso.html" target="_blank">Manual 2 (uso)</a> · <a href="privacidade.html" target="_blank">Privacidade</a></p></div>';
   $('#cfgLink').onclick = () => { copiarTexto(link); toast('Link copiado.', 'ok'); };
 }
 
@@ -1175,7 +1176,7 @@ async function painelRoboDev(alvo) {
   alvo.innerHTML = ('<div class="painel" id="devRobo"><h3><i class="fa-solid fa-robot"></i> Robô dos stories</h3><div id="devRoboBox"><div class="carregando"><div class="spin"></div>Conferindo o robô…</div></div></div>');
   const box = $('#devRoboBox');
   if (!CFG_LOJA.ROBO_URL) {
-    box.innerHTML = '<p class="dica">O robô ainda não foi publicado. No PowerShell, rode <code>.\\publicar.ps1 -Robo</code> e siga o <a href="manual/desenvolvedor.html#robo" target="_blank">guia do desenvolvedor</a>.</p>';
+    box.innerHTML = '<p class="dica">O robô ainda não foi publicado. No PowerShell, rode <code>.\\publicar.ps1 -Robo</code> e siga o <a href="manual/desenvolvedor.html#robo" target="_blank">Manual do desenvolvedor</a>.</p>';
     return;
   }
   let r;

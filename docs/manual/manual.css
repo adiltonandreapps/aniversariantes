@@ -55,3 +55,41 @@ ol.acoes li, ul.acoes li { margin: 7px 0; }
   .passo { break-inside: avoid-page; border: 0; padding: 0; }
   .tela img { box-shadow: none; }
 }
+
+.tabela { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: .9rem; }
+.tabela th, .tabela td { border: 1px solid var(--borda); padding: 8px 10px; text-align: left; vertical-align: top; }
+.tabela th { background: #F0F3FA; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; color: var(--suave); }
+.tabela.problemas td:first-child { width: 42%; font-weight: 600; }
+pre.codigo { background: #1F2A3D; color: #E8EEF8; border-radius: 12px; padding: 14px 16px; overflow-x: auto; font-size: .82rem; line-height: 1.5; }
+code { background: #EEF2F8; border-radius: 5px; padding: 1px 5px; font-size: .88em; }
+pre.codigo code { background: none; padding: 0; }
+@media (max-width: 720px) { .tabela { font-size: .8rem; } .tabela.problemas td:first-child { width: auto; } }
+@media print { pre.codigo { background: #F3F5F9; color: #1F2A3D; border: 1px solid #DDE3EE; } .indice { box-shadow: none; } }
+
+/* Impressão / PDF: prints menores ao lado do texto */
+@media print {
+  @page { size: A4; margin: 12mm 10mm 14mm; }
+  body { font-size: 10.5pt; }
+  .topo { padding: 10px 0 14px; } .topo h1 { font-size: 20pt; } .topo .voltar { display: none; }
+  .indice { margin: 10px 0 16px; border: 1px solid var(--borda); } .indice ol { columns: 2; }
+  .passo { break-inside: auto; border: 1px solid var(--borda); padding: 14px 16px; margin-bottom: 14px; }
+  .passo > h2 { break-after: avoid; }
+  .passo h3 { break-after: avoid; }
+  .par, .par.inv { grid-template-columns: minmax(0, 1fr) 190px; gap: 16px; }
+  .par.inv .tela { order: 0; }
+  .duas { grid-template-columns: 1fr 1fr; }
+  .tela { break-inside: avoid; }
+  .tela img { max-height: 95mm; width: auto; max-width: 100%; margin: 0 auto; border-width: 3px; border-radius: 12px; }
+  .tela.recorte img { border-radius: 8px; }
+  figure.tela[style] { max-width: 190px !important; }
+  .caixa, .tabela tr, pre.codigo { break-inside: avoid; }
+  .tabela { font-size: 9pt; }
+}
+
+@media print {
+  .topo { background: none !important; color: var(--texto) !important; border-bottom: 3px solid var(--azul); }
+  .topo .selo { background: #EEF0F8; color: var(--azul); }
+  .par.inv { grid-template-columns: 190px minmax(0, 1fr); }
+  #problemas, #clientes { break-before: page; }
+  .rodape { display: none; }
+}

@@ -2,6 +2,8 @@
 
 Link do app (depois de publicado): **https://adiltonandreapps.github.io/aniversariantes/**
 
+> O passo a passo completo, com prints, está no **Manual do desenvolvedor**: `docs/manual/desenvolvedor.html` (ou `<link do app>/manual/desenvolvedor.html`).
+
 ## Como funciona
 - Qualquer empresa abre o mesmo link, clica em **Entrar com Google** e cadastra a empresa.
 - O app cria **no Google Drive de quem cadastrou** a pasta **"Aniversariantes – nome da empresa"** (no Meu Drive ou dentro de uma pasta que a pessoa escolher), com:
@@ -18,7 +20,7 @@ Link do app (depois de publicado): **https://adiltonandreapps.github.io/aniversa
 | Link | Um só para todas as empresas | Um por empresa |
 | Onde ficam os dados | Drive de cada empresa | Drive da conta que publicou |
 | Entrar | Conta Google + PIN | Usuário + senha |
-| Envio automático diário | ❌ (não há servidor). Use "Enviar para todos" no dia | ✅ |
+| Envio automático diário | Stories da empresa pelo robô; mensagens com 1 toque / "Enviar para todos" | ✅ |
 | Instalar como app no celular | ✅ (PWA) | Atalho na tela inicial |
 
 As duas versões usam **as mesmas telas e regras**: o `node loja/build-loja.js` monta o site a partir de `Index.html`, `Estilo.html`, `Script.html` e das regras do `Code.gs`.
@@ -105,7 +107,7 @@ As empresas podem ligar, em *Ajustes › Redes sociais*, a publicação automát
 **Publicar o robô (uma vez):**
 1. `.\publicar.ps1 -Robo`: cria o projeto do robô, publica e grava o `ROBO_URL` no `docs\config-loja.js`. Também publica o site.
 2. No editor do robô (o script abre), execute a função **instalar** e autorize.
-3. Crie o app na Meta e cole os dados no painel do desenvolvedor (*Robô dos stories*). O passo a passo completo, com o pedido de aprovação, está no guia do desenvolvedor: `<seu link>/manual/desenvolvedor.html#meta`.
+3. Crie o app na Meta e cole os dados no painel do desenvolvedor (*Robô dos stories*). O passo a passo completo, com o pedido de aprovação, está no Manual do desenvolvedor: `<seu link>/manual/desenvolvedor.html#meta`.
 
 **Pontos importantes:**
 - **Instagram**: a empresa precisa de uma conta **profissional (comercial)** ligada a um **portfólio empresarial da Meta**. Até a Meta aprovar o seu app (Acesso avançado para `instagram_basic` e `instagram_content_publish`), só funcionam contas cadastradas como *Instagram Tester*.
@@ -124,7 +126,7 @@ Como a planilha está no Drive do próprio cliente, ele continua sendo o dono e 
 Ficam publicados junto com o app e aparecem no botão **Ajuda** (no alto de todas as telas), na tela inicial, na tela de pedido e no PIN:
 - **Manual 1 – Como pedir a liberação:** `<seu link>/manual/liberacao.html`
 - **Manual 2 – Como usar o app** (da criação da empresa aos backups): `<seu link>/manual/uso.html`
-- **Guia do desenvolvedor** (não aparece no app): `<seu link>/manual/desenvolvedor.html`
+- **Manual do desenvolvedor** (só no painel do desenvolvedor): `<seu link>/manual/desenvolvedor.html`
 
 Os prints usam uma empresa fictícia ("Empresa Exemplo Ltda"). As fontes ficam em `loja/manual/` e o build copia tudo para `docs/manual/`.
 
@@ -139,6 +141,6 @@ O app instalado se atualiza sozinho na próxima abertura.
 - **Os dados de uma empresa aparecem para outra?** Não. Cada empresa tem a sua planilha no próprio Drive, e o app só vê o que a conta logada criou ou escolheu.
 - **E se a pessoa trocar de celular?** Entra com a mesma conta Google e o app acha a empresa sozinho. Depois é só digitar o PIN.
 - **Esqueceu o PIN?** Na tela do PIN, use "Esqueci o PIN": basta confirmar com a conta Google e criar um novo. O administrador também pode pedir um PIN novo para qualquer pessoa.
-- **Envio automático?** Não existe na versão online. Para quem precisa dele, a versão Apps Script continua disponível.
+- **Envio automático?** Na versão online, o que é automático são os **stories da empresa** (Instagram e status do WhatsApp), feitos pelo robô. As mensagens para cada aniversariante e para o grupo continuam com 1 toque (ou "Enviar para todos" com a API do WhatsApp).
 - **API do WhatsApp (Evolution / Z-API)?** Funciona, mas é chamada direto do navegador: na Evolution API, libere o endereço `https://adiltonandreapps.github.io` (CORS). Se não der, os botões manuais continuam funcionando.
 - **Trazer dados da versão antiga:** em Ajustes → Empresa → "Trazer dados de uma planilha antiga", escolha a planilha (ela precisa estar compartilhada com a sua conta). As fotos precisam ser reenviadas (Equipe → Selecionar fotos).
