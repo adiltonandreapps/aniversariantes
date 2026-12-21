@@ -1,5 +1,5 @@
 /* ==========================================================================
- *  Aniversariantes – versão online: telas de entrada e adaptações.
+ *  Confete (antigo Aniversariantes) – versão online: telas de entrada e adaptações.
  *  Carregado DEPOIS do Script.html (que é o mesmo da versão Apps Script).
  *  Aqui substituímos só o que muda: login (Google + PIN), cadastro da
  *  empresa com escolha da pasta, equipe por e-mail e o "google.script.run".
@@ -116,25 +116,27 @@ async function escolherNoDrive(tipo) {
 }
 
 /* ---------------- Manuais / Ajuda ---------------- */
+const APP_NOME = 'Confete';
+const APP_LEMA = 'Cada aniversário da equipe, celebrado no dia certo';
 const MANUAIS = {
-  liberacao: { arq: 'manual/liberacao.html', titulo: 'Manual 1 – Como pedir a liberação', icone: 'fa-paper-plane' },
-  uso: { arq: 'manual/uso.html', titulo: 'Manual 2 – Como usar o app', icone: 'fa-book-open' }
+  liberacao: { arq: 'manual/liberacao.html', titulo: 'Primeiros passos', desc: 'Como começar a usar o Confete', icone: 'fa-rocket' },
+  uso: { arq: 'manual/uso.html', titulo: 'Guia do app', desc: 'Todas as telas, passo a passo', icone: 'fa-book-open' }
 };
-// O Manual 2 (uso) só aparece depois que a conta foi liberada ou já está numa empresa.
+// O Guia do app (uso) só aparece depois que a conta foi liberada ou já está numa empresa.
 let LIBERADO_UI = false;
 function linksAjuda(destaque) {
   return '<div class="links-ajuda">' + Object.keys(MANUAIS).filter(k => k !== 'uso' || LIBERADO_UI).map(k =>
-    '<a href="' + MANUAIS[k].arq + '" target="_blank" rel="noopener" class="' + (k === destaque ? 'on' : '') + '"><i class="fa-solid ' + MANUAIS[k].icone + '"></i> ' + MANUAIS[k].titulo + '</a>').join('') + '</div>';
+    '<a href="' + MANUAIS[k].arq + '" target="_blank" rel="noopener" class="' + (k === destaque ? 'on' : '') + '"><i class="fa-solid ' + MANUAIS[k].icone + '"></i><span><b>' + MANUAIS[k].titulo + '</b><small>' + MANUAIS[k].desc + '</small></span><i class="fa-solid fa-arrow-up-right-from-square"></i></a>').join('') + '</div>';
 }
 function ligarAjuda() { }
 function abrirAjuda() {
-  abrirModal('Ajuda', '<p class="dica">Os manuais mostram cada tela, passo a passo.</p>' + linksAjuda() +
+  abrirModal('Ajuda', '<p class="dica">Os guias mostram cada tela, passo a passo.</p>' + linksAjuda() +
     '<p class="dica" style="margin-top:14px">Dúvidas? Fale com o desenvolvedor' + (CFG_LOJA.DEV_CONTATO ? ': ' + esc(CFG_LOJA.DEV_CONTATO) : '') + '.</p>');
 }
 function instalarBotaoAjuda() {
   if ($('#btnAjuda')) return;
   const b = document.createElement('button');
-  b.id = 'btnAjuda'; b.className = 'usuario-btn'; b.title = 'Ajuda e manuais';
+  b.id = 'btnAjuda'; b.className = 'usuario-btn'; b.title = 'Ajuda e guias';
   b.innerHTML = '<i class="fa-solid fa-circle-question"></i> Ajuda';
   b.onclick = abrirAjuda;
   document.querySelector('.topo-dir').prepend(b);
@@ -149,13 +151,57 @@ function ajustarTextoUsuarios() {
 new MutationObserver(ajustarTextoUsuarios).observe(document.documentElement, { childList: true, subtree: true });
 
 /* ---------------- Telas de entrada (usam a seção #tela-login) ---------------- */
-function telaEntrada(html) {
+/* Moldura das telas de entrada: vitrine (só na 1ª tela) + cartão + rodapé com os guias */
+function telaEntrada(html, opc) {
+  opc = opc || {};
   mostrarTela('login');
-  if (/Carregando/.test($('#nomeEmpresa').textContent)) $('#nomeEmpresa').textContent = 'Mensagens de aniversário para a sua equipe';
+  if (/Carregando/.test($('#nomeEmpresa').textContent)) $('#nomeEmpresa').textContent = APP_LEMA;
   $('#seloAuto').hidden = true; $('#dataHoje').textContent = '';
+  const links = Object.keys(MANUAIS).filter(k => k !== 'uso' || LIBERADO_UI).map(k =>
+    '<a href="' + MANUAIS[k].arq + '" target="_blank" rel="noopener"' + (k === opc.destaque ? ' class="on"' : '') + '>' + MANUAIS[k].titulo + '</a>');
+  links.push('<a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a>');
   // #loginEmpresa e #logoLogin são usados pelo Script.html (aplicarMarca): ficam escondidos aqui
-  $('#tela-login').innerHTML = '<div class="cartao-login">' + html + '</div>' +
+  $('#tela-login').innerHTML =
+    '<div class="entrada' + (opc.hero ? ' com-vitrine' : '') + '">' +
+      (opc.hero ? vitrineEntrada_() : '') +
+      '<div class="entrada-col">' +
+        '<div class="cartao-login">' +
+          (opc.hero ? '' : '<div class="cartao-marca"><img src="icones/icone.svg" alt=""><span>' + APP_NOME + '</span></div>') +
+          html +
+          (opc.rodape ? '<div class="cartao-rodape">' + opc.rodape + '</div>' : '') +
+        '</div>' +
+        '<nav class="entrada-links">' + links.join('<span aria-hidden="true">·</span>') + '</nav>' +
+        '<p class="entrada-assina">' + APP_NOME + ' · feito por Adilton Andre</p>' +
+      '</div>' +
+    '</div>' +
     '<span id="loginEmpresa" hidden></span><img id="logoLogin" alt="" hidden>';
+}
+function vitrineEntrada_() {
+  const rec = [
+    ['fa-solid fa-image-portrait', 'Cartão com a foto', 'Pronto sozinho, no formato dos stories'],
+    ['fa-brands fa-whatsapp', 'WhatsApp e Instagram', 'Parabéns enviado em 1 toque'],
+    ['fa-solid fa-wand-magic-sparkles', 'Stories automáticos', 'Publicados no horário, sem abrir o app'],
+    ['fa-solid fa-shield-heart', 'Seus dados, seu Drive', 'Tudo fica na conta Google da empresa']
+  ];
+  const conf = ['#FDE047', '#5EEAD4', '#FFFFFF', '#A3E635', '#FB923C', '#F9A8D4'];
+  let pedacos = '';
+  for (let i = 0; i < 16; i++) pedacos += '<i style="--x:' + ((i * 37) % 100) + '%;--y:' + ((i * 61) % 100) + '%;--c:' + conf[i % conf.length] + ';--r:' + (i * 47 % 180) + 'deg;--d:' + (i % 5) + 's;--f:' + (i % 3) + '"></i>';
+  return '<section class="vitrine">' +
+    '<div class="vitrine-confete" aria-hidden="true">' + pedacos + '</div>' +
+    '<div class="vitrine-marca"><img src="icones/icone.svg" alt=""><div><b>' + APP_NOME + '</b><small>aniversários da equipe</small></div></div>' +
+    '<h1>Cada aniversário da sua equipe, <em>celebrado no dia certo.</em></h1>' +
+    '<p class="vitrine-sub">Cartão com a foto da pessoa, mensagem pronta e envio em um toque. Ninguém fica sem parabéns.</p>' +
+    '<ul class="vitrine-recursos">' + rec.map(r => '<li><span class="ic"><i class="' + r[0] + '"></i></span><div><b>' + r[1] + '</b><small>' + r[2] + '</small></div></li>').join('') + '</ul>' +
+    '</section>';
+}
+// Só nas telas de entrada o topo some e o fundo vira a vitrine
+(function () {
+  const orig = mostrarTela;
+  mostrarTela = function (nome) { document.body.classList.toggle('modo-entrada', nome === 'login'); return orig.apply(this, arguments); };
+})();
+const LOGO_GOOGLE = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+function botaoDev_(id) {
+  return '<button class="btn-dev" id="' + id + '"><span class="ic"><i class="fa-solid fa-shield-halved"></i></span><span><b>Área do desenvolvedor</b><small>Clientes, liberações e robô</small></span><i class="fa-solid fa-chevron-right"></i></button>';
 }
 function marcaLogin() {
   const m = LS.ler('marca') || (ESTADO && ESTADO.empresa) || {};
@@ -165,12 +211,13 @@ function marcaLogin() {
 function telaInicio(aviso) {
   LIBERADO_UI = false;
   telaEntrada(
-    '<i class="fa-solid fa-cake-candles fa-3x" style="color:var(--ouro)"></i>' +
-    '<h2>Aniversariantes</h2>' +
-    '<p class="sub">Mensagens e cartões de aniversário para a sua equipe, com a foto de cada pessoa.</p>' +
-    '<button class="btn btn-prim" id="btnGoogle" style="padding:13px"><i class="fa-brands fa-google"></i> Entrar com Google</button>' +
-    '<p class="sub" style="font-size:.74rem;text-align:left;line-height:1.5"><i class="fa-solid fa-lock"></i> Os dados da sua empresa ficam <b>no seu Google Drive</b>, numa pasta que você escolhe. O app só acessa os arquivos que ele mesmo cria ou que você escolher.</p>' +
-    linksAjuda());
+    '<p class="cartao-sobre">Bem-vindo(a)</p>' +
+    '<h2 class="cartao-titulo">Entre para começar</h2>' +
+    '<p class="sub">Use a sua conta Google. Não precisa criar senha nova.</p>' +
+    '<button class="btn-google" id="btnGoogle">' + LOGO_GOOGLE + '<span>Continuar com o Google</span></button>' +
+    '<div class="nota-segura"><i class="fa-solid fa-lock"></i><span>Os dados da empresa ficam <b>no seu Google Drive</b>. O app só abre os arquivos que ele mesmo cria ou que você escolher.</span></div>' +
+    '<a class="primeira-vez" href="' + MANUAIS.liberacao.arq + '" target="_blank" rel="noopener"><i class="fa-solid fa-rocket"></i> Primeira vez aqui? <b>Veja como começar</b></a>',
+    { hero: true });
   if (aviso) toast(aviso, 'aviso');
   $('#btnGoogle').onclick = e => ocupado(e.currentTarget, async () => {
     try {
@@ -198,7 +245,7 @@ async function telaEmpresas(forcarLista) {
   const minhas = lista.filter(e => String(e.dono).toLowerCase() === conta.email).length;
   const podeCriar = lic.ok && minhas < (lic.limite || 1);
   telaEntrada(
-    '<h2>Olá, ' + esc((conta && conta.nome || '').split(' ')[0]) + '!</h2>' +
+    '<h2 class="cartao-titulo">Olá, ' + esc((conta && conta.nome || '').split(' ')[0]) + '!</h2>' +
     '<p class="sub">' + esc(conta && conta.email) + '</p>' +
     (lista.length ? '<label style="text-align:left">Suas empresas</label>' + lista.map(e =>
       '<button class="linha" data-emp="' + esc(e.id) + '" style="width:100%;text-align:left"><i class="fa-solid fa-building"></i><div class="info"><b>' + esc(e.nome) + '</b><small>' + esc(e.dono) + '</small></div><i class="fa-solid fa-chevron-right"></i></button>').join('') : '') +
@@ -207,10 +254,9 @@ async function telaEmpresas(forcarLista) {
       : lic.ok ? '<p class="sub" style="font-size:.75rem">Sua liberação permite até ' + lic.limite + ' empresa(s). Para cadastrar outra, fale com o desenvolvedor.</p>'
       : '<button class="btn btn-sec" id="btnPedir"><i class="fa-solid fa-user-lock"></i> Solicitar liberação para cadastrar empresa</button>') +
     '<button class="btn btn-sec" id="btnEntrarEmp"><i class="fa-solid fa-user-group"></i> Entrar numa empresa que compartilharam comigo</button>' +
-    '<p class="sub" style="font-size:.72rem;text-align:left">Foi convidado(a) pela sua empresa? Use o segundo botão e escolha a planilha <b>"Aniversariantes – nome da empresa"</b> que foi compartilhada com você.</p>' +
-    linksAjuda() +
-    '<button class="btn btn-sec btn-peq" id="btnOutraConta"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>' +
-    (dev ? '<button class="dev-icone" id="btnDev" title="Desenvolvedor" aria-label="Desenvolvedor"><i class="fa-solid fa-shield-halved"></i></button>' : ''));
+    '<p class="sub" style="font-size:.72rem;text-align:left">Foi convidado(a) pela sua empresa? Use o botão acima e escolha a planilha <b>"Aniversariantes – nome da empresa"</b> que foi compartilhada com você.</p>' +
+    '<button class="btn btn-sec btn-peq" id="btnOutraConta"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>',
+    { rodape: dev ? botaoDev_('btnDev') : '' });
   document.querySelectorAll('[data-emp]').forEach(b => b.onclick = () => abrirEmpresa(b.dataset.emp));
   if ($('#btnNovaEmp')) $('#btnNovaEmp').onclick = () => mostrarSetup();
   if ($('#btnPedir')) $('#btnPedir').onclick = () => telaSolicitar(lic);
@@ -270,14 +316,13 @@ function telaPin(aviso) {
   if (!conta.email || !emp.id) return telaInicio();
   const m = LS.ler('marca'); if (m) aplicarMarca(m);
   telaEntrada(marcaLogin() +
-    '<h2>' + esc(emp.nome || 'Aniversariantes') + '</h2>' +
+    '<h2 class="cartao-titulo">' + esc(emp.nome || APP_NOME) + '</h2>' +
     '<p class="sub">' + esc(conta.nome || '') + '<br><small>' + esc(conta.email) + '</small></p>' +
     campoPin('pinEntrar', 'PIN') +
     '<button class="btn btn-prim" id="btnPin"><i class="fa-solid fa-unlock"></i> Entrar</button>' +
     '<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
     '<button class="btn btn-sec btn-peq" id="btnEsqueci">Esqueci o PIN</button>' +
-    '<button class="btn btn-sec btn-peq" id="btnTrocarEmp">Trocar de empresa / conta</button></div>' +
-    '<a class="sub" href="manual/uso.html" target="_blank" rel="noopener" style="font-size:.75rem"><i class="fa-solid fa-circle-question"></i> Manual do app</a>');
+    '<button class="btn btn-sec btn-peq" id="btnTrocarEmp">Trocar de empresa / conta</button></div>');
   if (aviso) toast(aviso);
   setTimeout(() => $('#pinEntrar') && $('#pinEntrar').focus(), 60);
   const entrar = async () => {
@@ -357,7 +402,7 @@ async function entrou() {
  *  LIBERAÇÃO PELO DESENVOLVEDOR
  * ========================================================================== */
 const TEXTO_MOTIVO = {
-  NAO_LIBERADO: 'Para usar o Aniversariantes, a sua conta precisa ser liberada pelo desenvolvedor.',
+  NAO_LIBERADO: 'Para usar o Confete, a sua conta precisa ser liberada pelo desenvolvedor.',
   BLOQUEADO: 'O acesso desta conta foi suspenso pelo desenvolvedor.',
   VENCIDO: 'A liberação desta conta venceu.',
   SEM_CONFIG: 'O app ainda está sendo configurado pelo desenvolvedor.',
@@ -386,8 +431,8 @@ function telaSolicitar(lic) {
     '<button class="btn btn-sec" id="solVerificar"><i class="fa-solid fa-rotate"></i> Já fui liberado(a): verificar</button>' +
     '<details class="sol-mais"><summary>Fui convidado(a) por uma empresa</summary><p class="sub" style="font-size:.75rem">Se a sua empresa já usa o app e o administrador adicionou o seu e-mail, você não precisa de liberação:</p>' +
     '<button class="btn btn-sec btn-peq" id="solCompart"><i class="fa-solid fa-user-group"></i> Entrar na empresa que me convidou</button></details>' +
-    linksAjuda('liberacao') +
-    '<button class="btn btn-sec btn-peq" id="solOutra"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>');
+    '<button class="btn btn-sec btn-peq" id="solOutra"><i class="fa-solid fa-right-left"></i> Usar outra conta Google</button>',
+    { destaque: 'liberacao' });
 
   const dados = () => ({ nome: $('#solNome').value.trim(), empresa: $('#solEmpresa').value.trim(), cidade: $('#solCidade').value.trim(), whatsapp: $('#solFone').value.trim(), email: conta.email || G.email });
   const valido = d => {
@@ -396,7 +441,7 @@ function telaSolicitar(lic) {
     if (d.whatsapp.replace(/\D/g, '').length < 10) { toast('Informe o seu WhatsApp com DDD, para o desenvolvedor avisar quando liberar.', 'aviso'); $('#solFone').focus(); return false; }
     return true;
   };
-  const texto = (d, comLink) => 'Olá! Quero usar o app *Aniversariantes*.\n\n' +
+  const texto = (d, comLink) => 'Olá! Quero usar o app *Confete* 🎉.\n\n' +
     '👤 ' + d.nome + '\n🏢 ' + d.empresa + '\n📍 ' + d.cidade + '\n📱 ' + d.whatsapp + '\n✉️ ' + d.email +
     (comLink ? '\n\nPara liberar, toque aqui:\n' + linkLiberacao_({ e: d.email, n: d.nome, emp: d.empresa, c: d.cidade, w: d.whatsapp }) : '');
   const registrar = d => {
@@ -407,7 +452,7 @@ function telaSolicitar(lic) {
     document.querySelectorAll('.passos-mini span')[1].classList.add('on');
     vigiar();
   };
-  const porEmail = d => { location.href = 'mailto:' + c.DEV_CONTATO + '?subject=' + encodeURIComponent('Liberação do app Aniversariantes – ' + d.empresa) + '&body=' + encodeURIComponent(texto(d, true).replace(/\*/g, '')); };
+  const porEmail = d => { location.href = 'mailto:' + c.DEV_CONTATO + '?subject=' + encodeURIComponent('Liberação do app Confete – ' + d.empresa) + '&body=' + encodeURIComponent(texto(d, true).replace(/\*/g, '')); };
   $('#solEnviar').onclick = () => {
     const d = dados(); if (!valido(d)) return;
     if (c.DEV_WHATSAPP) abrir('https://wa.me/' + c.DEV_WHATSAPP.replace(/\D/g, '') + '?text=' + encodeURIComponent(texto(d, true)));
@@ -518,7 +563,7 @@ function desenharPainelDev() {
   const num = (v, rot, ic, alvo, cls) => '<button type="button" class="dev-num ' + (cls || '') + '" data-ir="' + alvo + '"><i class="' + ic + '"></i><b>' + v + '</b><span>' + rot + '</span></button>';
   box.innerHTML =
     '<div class="barra"><button class="btn btn-sec" id="devVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>' +
-    '<a class="btn btn-sec" href="manual/desenvolvedor.html" target="_blank" rel="noopener" title="Manual do desenvolvedor" style="margin-left:auto"><i class="fa-solid fa-book"></i> Manual</a>' +
+    '<a class="btn btn-sec" href="manual/desenvolvedor.html" target="_blank" rel="noopener" title="Guia do desenvolvedor" style="margin-left:auto"><i class="fa-solid fa-book"></i> Guia</a>' +
     '<button class="btn btn-prim" id="devNovo"><i class="fa-solid fa-user-plus"></i> Novo cliente</button></div>' +
     '<h2 class="titulo"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</h2>' +
     (configurado ? '' : CFG_LOJA.ROBO_URL && !CFG_LOJA.LICENCAS_ID
@@ -617,8 +662,8 @@ async function acaoCliente(b, x) {
   const a = b.dataset.acao;
   if (a === 'editar') return formDev(x);
   if (a === 'renovar') return renovarCliente(x);
-  if (a === 'whats') return abrir('https://wa.me/' + foneWa_(x.whatsapp) + '?text=' + encodeURIComponent('Olá' + (x.nome ? ', ' + x.nome.split(' ')[0] : '') + '! Aqui é do app Aniversariantes.'));
-  if (a === 'email') { location.href = 'mailto:' + x.email + '?subject=' + encodeURIComponent('App Aniversariantes'); return; }
+  if (a === 'whats') return abrir('https://wa.me/' + foneWa_(x.whatsapp) + '?text=' + encodeURIComponent('Olá' + (x.nome ? ', ' + x.nome.split(' ')[0] : '') + '! Aqui é do app Confete.'));
+  if (a === 'email') { location.href = 'mailto:' + x.email + '?subject=' + encodeURIComponent('App Confete'); return; }
   if (a === 'avisar') return avisoLiberado(x);
   if (a === 'bloquear') {
     const bloquear = x.status === 'ATIVO';
@@ -718,7 +763,7 @@ function devAbaConfig(c, lic, rob) {
     '<h3 style="margin-top:16px"><i class="fa-solid fa-robot"></i> Robô</h3>' +
     '<p>' + (CFG_LOJA.ROBO_URL ? (rob && rob.erro ? '<span class="chip erro">sem resposta</span> ' + esc(rob.erro) : '<span class="chip ok">no ar</span>') : '<span class="chip">não publicado</span> rode <code>.\\publicar.ps1 -Robo</code>') + '</p>' +
     '<h3 style="margin-top:16px"><i class="fa-solid fa-book"></i> Manuais</h3>' +
-    '<p class="dica"><a href="manual/desenvolvedor.html" target="_blank">Manual do desenvolvedor</a> · <a href="manual/liberacao.html" target="_blank">Manual 1 (liberação)</a> · <a href="manual/uso.html" target="_blank">Manual 2 (uso)</a> · <a href="privacidade.html" target="_blank">Privacidade</a></p></div>';
+    '<p class="dica"><a href="manual/desenvolvedor.html" target="_blank">Guia do desenvolvedor</a> · <a href="manual/liberacao.html" target="_blank">Primeiros passos</a> · <a href="manual/uso.html" target="_blank">Guia do app</a> · <a href="privacidade.html" target="_blank">Privacidade</a></p></div>';
   $('#cfgLink').onclick = () => { copiarTexto(link); toast('Link copiado.', 'ok'); };
 }
 
@@ -760,8 +805,8 @@ function formDev(x, pedido) {
 /** Depois de liberar: um toque para avisar o cliente. */
 function avisoLiberado(d, novo) {
   const link = location.origin + location.pathname;
-  const msg = 'Olá' + (d.nome ? ', ' + d.nome.split(' ')[0] : '') + '! ✅ Sua conta (' + d.email + ') foi *liberada* no app *Aniversariantes*.\n\n' +
-    'Abra ' + link + ' , entre com o Google e cadastre a sua empresa.\nManual: ' + link + 'manual/uso.html';
+  const msg = 'Olá' + (d.nome ? ', ' + d.nome.split(' ')[0] : '') + '! ✅ Sua conta (' + d.email + ') foi *liberada* no app *Confete* 🎉.\n\n' +
+    'Abra ' + link + ' , entre com o Google e cadastre a sua empresa.\nGuia do app: ' + link + 'manual/uso.html';
   const fone = String(d.whatsapp || '').replace(/\D/g, '');
   const porRobo = !!CFG_LOJA.ROBO_URL;
   abrirModal(novo ? 'Conta liberada!' : 'Reenviar acesso', '<div style="text-align:center"><i class="fa-solid fa-circle-check fa-3x" style="color:#22A55A"></i>' +
@@ -773,7 +818,7 @@ function avisoLiberado(d, novo) {
     '<button class="btn btn-sec" id="avFechar" style="width:100%;margin-top:8px">Fechar</button>');
   if ($('#avWhats')) $('#avWhats').onclick = () => abrir('https://wa.me/' + (fone.length <= 11 ? '55' + fone : fone) + '?text=' + encodeURIComponent(msg));
   const enviarEmail = async () => {
-    if (!porRobo) { location.href = 'mailto:' + d.email + '?subject=' + encodeURIComponent('Sua conta no Aniversariantes foi liberada') + '&body=' + encodeURIComponent(msg.replace(/\*/g, '')); return; }
+    if (!porRobo) { location.href = 'mailto:' + d.email + '?subject=' + encodeURIComponent('Sua conta no Confete foi liberada') + '&body=' + encodeURIComponent(msg.replace(/\*/g, '')); return; }
     try {
       await roboChamar_('devAvisarCliente', { email: String(d.email).trim().toLowerCase(), nome: d.nome || '' });
       if ($('#avStatusEmail')) $('#avStatusEmail').innerHTML = '<i class="fa-solid fa-envelope-circle-check" style="color:#22A55A"></i> E-mail de aviso enviado para o cliente.';
@@ -863,8 +908,8 @@ minhaConta = function () {
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-sec" id="mBloquear"><i class="fa-solid fa-lock"></i> Bloquear app</button>' +
     '<button class="btn btn-sec" id="mEmpresa"><i class="fa-solid fa-building"></i> Trocar de empresa</button>' +
     '<button class="btn btn-perigo" id="mSairGoogle"><i class="fa-solid fa-right-from-bracket"></i> Sair da conta Google</button></div>' +
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px"><a href="#" id="mAjuda" class="sub"><i class="fa-solid fa-circle-question"></i> Manuais do app</a>' +
-    (ehDesenvolvedor_(G.email) ? '<button class="dev-icone" id="mDev" title="Desenvolvedor" aria-label="Desenvolvedor" style="position:static"><i class="fa-solid fa-shield-halved"></i></button>' : '') + '</div>');
+    '<p style="margin-top:14px"><a href="#" id="mAjuda" class="sub"><i class="fa-solid fa-circle-question"></i> Guias do app</a></p>' +
+    (ehDesenvolvedor_(G.email) ? '<div class="cartao-rodape">' + botaoDev_('mDev') + '</div>' : ''));
   $('#mAjuda').onclick = e => { e.preventDefault(); abrirAjuda(); };
   if ($('#mUsuarios')) $('#mUsuarios').onclick = () => irParaAjustes('usuarios');
   if ($('#mDev')) $('#mDev').onclick = () => painelDev();
@@ -1198,7 +1243,7 @@ async function painelRoboDev(alvo) {
   alvo.innerHTML = ('<div class="painel" id="devRobo"><h3><i class="fa-solid fa-robot"></i> Robô dos stories</h3><div id="devRoboBox"><div class="carregando"><div class="spin"></div>Conferindo o robô…</div></div></div>');
   const box = $('#devRoboBox');
   if (!CFG_LOJA.ROBO_URL) {
-    box.innerHTML = '<p class="dica">O robô ainda não foi publicado. No PowerShell, rode <code>.\\publicar.ps1 -Robo</code> e siga o <a href="manual/desenvolvedor.html#robo" target="_blank">Manual do desenvolvedor</a>.</p>';
+    box.innerHTML = '<p class="dica">O robô ainda não foi publicado. No PowerShell, rode <code>.\\publicar.ps1 -Robo</code> e siga o <a href="manual/desenvolvedor.html#robo" target="_blank">Guia do desenvolvedor</a>.</p>';
     return;
   }
   let r;

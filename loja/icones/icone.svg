@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6D28D9"/>
+      <stop offset=".55" stop-color="#E11D74"/>
+      <stop offset="1" stop-color="#FB923C"/>
+    </linearGradient>
+    <radialGradient id="brilho" cx=".22" cy=".18" r=".7">
+      <stop offset="0" stop-color="#fff" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cone" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFE5F1"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <clipPath id="clipCone"><path d="M96 418 L206 198 L316 308 Z"/></clipPath>
+  </defs><rect width="512" height="512" rx="116" fill="url(#fundo)"/><rect width="512" height="512" rx="116" fill="url(#brilho)"/><g transform="translate(256 256) scale(1) translate(-256 -256)">
+  
+  <!-- fitas -->
+  <path d="M268 246 C 300 190, 330 170, 372 160" fill="none" stroke="#FDE047" stroke-width="20" stroke-linecap="round"/>
+  <path d="M282 262 C 340 252, 372 280, 418 262" fill="none" stroke="#5EEAD4" stroke-width="20" stroke-linecap="round"/>
+  <path d="M252 228 C 246 176, 268 138, 300 104" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-opacity=".9"/>
+  <!-- confetes -->
+  <circle cx="404" cy="118" r="20" fill="#FDE047"/>
+  <rect x="330" y="78" width="26" height="46" rx="7" fill="#5EEAD4" transform="rotate(28 343 101)"/>
+  <rect x="424" y="186" width="24" height="42" rx="7" fill="#FFFFFF" transform="rotate(-24 436 207)"/>
+  <circle cx="446" cy="318" r="15" fill="#FDE047"/>
+  <rect x="366" y="300" width="22" height="38" rx="6" fill="#A3E635" transform="rotate(40 377 319)"/>
+  <circle cx="222" cy="120" r="13" fill="#A3E635"/>
+  <circle cx="452" cy="84" r="10" fill="#FFFFFF"/>
+  <path d="M340 214 l12 -22 l12 22 l-12 22 z" fill="#FFFFFF"/>
+  <!-- cone -->
+  <path d="M96 418 L206 198 L316 308 Z" fill="url(#cone)"/>
+  <g clip-path="url(#clipCone)">
+    <path d="M60 330 L240 510" stroke="#FB7185" stroke-width="26"/>
+    <path d="M110 260 L300 450" stroke="#FB7185" stroke-width="26"/>
+    <path d="M160 190 L360 390" stroke="#FB7185" stroke-width="26"/>
+  </g>
+  <ellipse cx="261" cy="253" rx="78" ry="26" transform="rotate(45 261 253)" fill="#7C1D5E"/>
+  <ellipse cx="261" cy="253" rx="66" ry="17" transform="rotate(45 261 253)" fill="#3B0A33"/>
+</g></svg>

@@ -15,7 +15,7 @@
  * ============================================================================
  */
 
-const VERSAO_ROBO = '1.2';
+const VERSAO_ROBO = '1.3';
 const GRAPH = 'https://graph.facebook.com/v26.0';
 const DIAS_JANELA = 45;           // o app prepara cartões para os próximos 45 dias
 const MAX_TENTATIVAS = 3;         // tentativas por publicação (uma por hora)
@@ -242,7 +242,7 @@ function doGet(e) {
   }
   if (p.error) return pagina_('Conexão cancelada', 'O Instagram não foi conectado. Volte ao app e tente de novo quando quiser.', false);
   if (p.code && p.state) return finalizarInstagram_(p.code, p.state);
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, robo: 'Aniversariantes', versao: VERSAO_ROBO })).setMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(JSON.stringify({ ok: true, robo: 'Confete', versao: VERSAO_ROBO })).setMimeType(ContentService.MimeType.JSON);
 }
 
 function pagina_(titulo, texto, ok) {
@@ -250,7 +250,7 @@ function pagina_(titulo, texto, ok) {
     '<body style="font-family:system-ui,Segoe UI,sans-serif;background:#F5F7FB;display:flex;align-items:center;justify-content:center;min-height:90vh;margin:0">' +
     '<div style="background:#fff;border-radius:18px;padding:28px;max-width:380px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08)">' +
     '<div style="font-size:48px">' + (ok ? '✅' : '⚠️') + '</div><h2 style="margin:8px 0">' + titulo + '</h2><p style="color:#5B6680;line-height:1.5">' + texto + '</p>' +
-    '<p style="color:#5B6680;font-size:13px">Pode fechar esta aba e voltar ao app Aniversariantes.</p></div></body></html>';
+    '<p style="color:#5B6680;font-size:13px">Pode fechar esta aba e voltar ao Confete.</p></div></body></html>';
   return HtmlService.createHtmlOutput(html).setTitle(titulo);
 }
 
@@ -496,7 +496,7 @@ function publicarEmpresa_(emp, hoje, inicio) {
       catch (e) {
         r.tentIg++; r.ig = 'ERRO ' + erroTxt_(e);
         log_(emp, 'instagram', 'falhou (' + r.nome + '): ' + erroTxt_(e));
-        if (/token|session|OAuth|expired|190/i.test(erroTxt_(e))) { emp.ig.erro = 'Reconecte o Instagram: o acesso expirou ou foi removido.'; avisarEmail_(emp, 'ig', 'Reconecte o Instagram no app Aniversariantes', 'O robô não conseguiu publicar o story de aniversário de ' + r.nome + ' no Instagram porque o acesso expirou ou foi removido.\n\nAbra o app → Ajustes → Redes sociais → Conectar Instagram.'); }
+        if (/token|session|OAuth|expired|190/i.test(erroTxt_(e))) { emp.ig.erro = 'Reconecte o Instagram: o acesso expirou ou foi removido.'; avisarEmail_(emp, 'ig', 'Reconecte o Instagram no Confete', 'O robô não conseguiu publicar o story de aniversário de ' + r.nome + ' no Instagram porque o acesso expirou ou foi removido.\n\nAbra o app → Ajustes → Redes sociais → Conectar Instagram.'); }
       }
     }
     if (querWa && !ok_(r.wa) && r.tentWa < MAX_TENTATIVAS) {
@@ -562,12 +562,12 @@ function avisarEmail_(emp, tipo, assunto, corpo) {
   if (Date.now() - ult < 3 * 86400000) return;   // no máximo a cada 3 dias
   const para = [emp.dono, emp.avisarEmail].filter((x, i, a) => x && a.indexOf(x) === i).join(',');
   if (!para) return;
-  try { MailApp.sendEmail(para, assunto, corpo + '\n\n— Robô do app Aniversariantes'); emp.avisos[tipo] = Date.now(); log_(emp, 'aviso', assunto); } catch (e) { }
+  try { MailApp.sendEmail(para, assunto, corpo + '\n\n— Robô do Confete'); emp.avisos[tipo] = Date.now(); log_(emp, 'aviso', assunto); } catch (e) { }
 }
 
 function avisos_(emp, hoje) {
   if (!emp.preparadoAte || emp.preparadoAte < somarDias_(hoje, 5)) {
-    avisarEmail_(emp, 'preparo', 'Abra o app Aniversariantes para preparar os próximos stories',
+    avisarEmail_(emp, 'preparo', 'Abra o Confete para preparar os próximos stories',
       'Os cartões dos stories automáticos de "' + emp.nome + '" estão preparados só até ' + (emp.preparadoAte ? emp.preparadoAte.split('-').reverse().join('/') : '(nunca preparados)') +
       '.\n\nPara o robô continuar publicando sozinho, basta alguém da equipe abrir o app (ele prepara os próximos 45 dias automaticamente).');
     salvarEmpresa_(Object.assign(empresa_(emp.id) || emp, { avisos: emp.avisos }));
@@ -705,16 +705,22 @@ function avisarDevPedido_(email, l) {
   c.put(k, '1', 21600);
   const link = app ? app + '#liberar=' + base64Url_(JSON.stringify({ e: email, n: l[1], emp: l[2], c: l[3], w: l[4] })) : '';
   const linhas = [['Nome', l[1]], ['Empresa', l[2]], ['Cidade', l[3]], ['WhatsApp', l[4]], ['E-mail', email]].filter(x => x[1]);
-  const html = '<div style="font-family:Arial,sans-serif;max-width:480px">' +
-    '<h2 style="color:#1E4FA3;margin:0 0 10px">Novo pedido de liberação</h2>' +
+  const html = '<div style="font-family:Arial,sans-serif;max-width:480px">' + cabecalhoEmail_(app) +
+    '<h2 style="color:#4C1D95;margin:0 0 10px">Novo pedido de liberação</h2>' +
     '<table style="border-collapse:collapse;font-size:14px">' + linhas.map(x => '<tr><td style="padding:4px 12px 4px 0;color:#5B6680">' + x[0] + '</td><td style="padding:4px 0"><b>' + x[1] + '</b></td></tr>').join('') + '</table>' +
     (link ? '<p style="margin:22px 0"><a href="' + link + '" style="background:#1F8A4C;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold;display:inline-block">Abrir e liberar</a></p>' +
       '<p style="color:#5B6680;font-size:12px">O botão abre o painel do desenvolvedor já preenchido. Entre com a sua conta e toque em Liberar.</p>'
       : '<p>Abra o app → painel do desenvolvedor → aba Pedidos.</p>') + '</div>';
   try {
-    MailApp.sendEmail({ to: dono, subject: 'Aniversariantes: pedido de ' + (l[1] || email) + (l[2] ? ' – ' + l[2] : ''), htmlBody: html,
+    MailApp.sendEmail({ to: dono, subject: 'Confete: pedido de ' + (l[1] || email) + (l[2] ? ' – ' + l[2] : ''), htmlBody: html,
       body: 'Novo pedido de liberação\n' + linhas.map(x => x[0] + ': ' + x[1]).join('\n') + (link ? '\n\nLiberar: ' + link : '') });
   } catch (e) { }
+}
+
+// Logo do app no topo dos e-mails (usa o ícone publicado no site, se o endereço do app for conhecido)
+function cabecalhoEmail_(app) {
+  return '<table style="margin:0 0 16px"><tr>' + (app ? '<td style="padding-right:10px"><img src="' + app + 'icones/icone-192.png" width="40" height="40" alt="" style="border-radius:10px;display:block"></td>' : '') +
+    '<td style="font-size:20px;font-weight:bold;color:#3B0764">Confete</td></tr></table>';
 }
 
 function devAvisarCliente_(req) {
@@ -723,13 +729,13 @@ function devAvisarCliente_(req) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('E-mail inválido.');
   const app = prop_('APP_URL') || '';
   const nome = txt_(req.nome).split(' ')[0];
-  const html = '<div style="font-family:Arial,sans-serif;max-width:480px">' +
+  const html = '<div style="font-family:Arial,sans-serif;max-width:480px">' + cabecalhoEmail_(app) +
     '<h2 style="color:#1F8A4C;margin:0 0 10px">✅ Sua conta foi liberada!</h2>' +
-    '<p>Olá' + (nome ? ', ' + nome : '') + '! A conta <b>' + email + '</b> já pode usar o app <b>Aniversariantes</b>.</p>' +
-    (app ? '<p style="margin:22px 0"><a href="' + app + '" style="background:#1E4FA3;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold;display:inline-block">Abrir o app e cadastrar a empresa</a></p>' +
-      '<p style="font-size:13px">Passo a passo: <a href="' + app + 'manual/uso.html">Manual – Como usar o app</a></p>' : '') +
+    '<p>Olá' + (nome ? ', ' + nome : '') + '! A conta <b>' + email + '</b> já pode usar o <b>Confete</b> 🎉.</p>' +
+    (app ? '<p style="margin:22px 0"><a href="' + app + '" style="background:#6D28D9;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold;display:inline-block">Abrir o Confete e cadastrar a empresa</a></p>' +
+      '<p style="font-size:13px">Passo a passo: <a href="' + app + 'manual/uso.html">Guia do app</a></p>' : '') +
     '<p style="color:#5B6680;font-size:12px">Entre com a mesma conta Google (' + email + ').</p></div>';
-  MailApp.sendEmail({ to: email, subject: 'Sua conta no Aniversariantes foi liberada', htmlBody: html,
-    body: 'Sua conta ' + email + ' foi liberada no app Aniversariantes.' + (app ? '\nAbra: ' + app + '\nManual: ' + app + 'manual/uso.html' : '') });
+  MailApp.sendEmail({ to: email, subject: 'Sua conta no Confete foi liberada 🎉', htmlBody: html,
+    body: 'Sua conta ' + email + ' foi liberada no Confete.' + (app ? '\nAbra: ' + app + '\nGuia do app: ' + app + 'manual/uso.html' : '') });
   return { ok: true };
 }

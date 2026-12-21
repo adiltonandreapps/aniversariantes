@@ -1,8 +1,10 @@
-# 🌐 Aniversariantes online – um link para todas as empresas
+# 🎉 Confete online – um link para todas as empresas
+
+> **Confete** é o novo nome do app (antes "Aniversariantes"). Endereço, repositório, pastas e planilhas continuam com o nome antigo, de propósito: assim nada do que já existe se perde.
 
 Link do app (depois de publicado): **https://adiltonandreapps.github.io/aniversariantes/**
 
-> O passo a passo completo, com prints, está no **Manual do desenvolvedor**: `docs/manual/desenvolvedor.html` (ou `<link do app>/manual/desenvolvedor.html`).
+> O passo a passo completo, com prints, está no **Guia do desenvolvedor**: `docs/manual/desenvolvedor.html` (ou `<link do app>/manual/desenvolvedor.html`).
 
 ## Como funciona
 - Qualquer empresa abre o mesmo link, clica em **Entrar com Google** e cadastra a empresa.
@@ -85,7 +87,7 @@ Em 1 a 2 minutos o app fica no ar em **https://adiltonandreapps.github.io/aniver
 > **Com o robô publicado (`.\publicar.ps1 -Robo`), este passo é automático:** o app pergunta ao robô quem está liberado, e você não precisa copiar o `LICENCAS_ID`. Cada pedido também chega no seu e-mail com o botão **Abrir e liberar** (dá para liberar pelo celular), e o cliente recebe um e-mail automático quando é liberado. Os itens abaixo só valem se você **não** usar o robô.
 
 ### Sem o robô (opcional)
-1. Abra o app com a conta **adiltonandreapps@gmail.com** e toque no **escudinho discreto** 🛡 no canto da tela de empresas (ou em *Minha conta*). É o painel do desenvolvedor.
+1. Abra o app com a conta **adiltonandreapps@gmail.com** e toque em **Área do desenvolvedor** 🛡, no rodapé do cartão da tela de empresas (ou no fim de *Minha conta*). É o painel do desenvolvedor.
 2. Na primeira vez, o painel cria no seu Drive duas planilhas:
    - **Licenças (privado):** e-mails, nomes e observações. Só você abre.
    - **Licenças (público):** só um código embaralhado (hash) de cada e-mail, a situação, o limite e a validade. Qualquer pessoa com o link pode **ler**, mas não descobre os e-mails e não consegue alterar.
@@ -111,7 +113,7 @@ As empresas podem ligar, em *Ajustes › Redes sociais*, a publicação automát
 **Publicar o robô (uma vez):**
 1. `.\publicar.ps1 -Robo`: cria o projeto do robô, publica e grava o `ROBO_URL` no `docs\config-loja.js`. Também publica o site.
 2. No editor do robô (o script abre), execute a função **instalar** e autorize.
-3. Crie o app na Meta e cole os dados no painel do desenvolvedor (*Robô dos stories*). O passo a passo completo, com o pedido de aprovação, está no Manual do desenvolvedor: `<seu link>/manual/desenvolvedor.html#meta`.
+3. Crie o app na Meta e cole os dados no painel do desenvolvedor (*Robô dos stories*). O passo a passo completo, com o pedido de aprovação, está no Guia do desenvolvedor: `<seu link>/manual/desenvolvedor.html#meta`.
 
 **Pontos importantes:**
 - **Instagram**: a empresa precisa de uma conta **profissional (comercial)** ligada a um **portfólio empresarial da Meta**. Até a Meta aprovar o seu app (Acesso avançado para `instagram_basic` e `instagram_content_publish`), só funcionam contas cadastradas como *Instagram Tester*.
@@ -128,9 +130,9 @@ Como a planilha está no Drive do próprio cliente, ele continua sendo o dono e 
 
 ## Manuais (com prints das telas)
 Ficam publicados junto com o app e aparecem no botão **Ajuda** (no alto de todas as telas), na tela inicial, na tela de pedido e no PIN:
-- **Manual 1 – Como pedir a liberação:** `<seu link>/manual/liberacao.html`
-- **Manual 2 – Como usar o app** (da criação da empresa aos backups): `<seu link>/manual/uso.html`
-- **Manual do desenvolvedor** (só no painel do desenvolvedor): `<seu link>/manual/desenvolvedor.html`
+- **Primeiros passos** (como começar e pedir a liberação): `<seu link>/manual/liberacao.html`
+- **Guia do app** (da criação da empresa aos backups): `<seu link>/manual/uso.html`
+- **Guia do desenvolvedor** (só na Área do desenvolvedor): `<seu link>/manual/desenvolvedor.html`
 
 Os prints usam uma empresa fictícia ("Empresa Exemplo Ltda"). As fontes ficam em `loja/manual/` e o build copia tudo para `docs/manual/`.
 

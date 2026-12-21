@@ -4,23 +4,23 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Manual do desenvolvedor | Aniversariantes</title>
-<link rel="icon" href="../icones/icone-192.png">
+<title>Guia do desenvolvedor | Confete</title>
+<link rel="icon" type="image/svg+xml" href="../icones/icone.svg">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="manual.css">
-<style>.topo{background:linear-gradient(135deg,#2B1E52,#4A3590)} .passo>h2 .num{background:#4A3590}</style>
+<style>.topo{background:linear-gradient(135deg,#1E1038,#3B0764 55%,#6D28D9)} .passo>h2 .num{background:#4C1D95}</style>
 </head>
 <body>
 <header class="topo"><div class="dentro">
-  <a class="voltar" href="../"><i class="fa-solid fa-arrow-left"></i> Voltar ao app</a><br>
-  <span class="selo">SÓ PARA O DESENVOLVEDOR</span>
-  <h1>Manual do desenvolvedor</h1>
-  <p>Tudo para publicar, configurar e administrar o app Aniversariantes: Google Cloud, site, lista de liberação, robô dos stories, app da Meta, clientes e solução de problemas.</p>
+  <div class="topo-linha"><a class="marca-guia" href="../"><img src="../icones/icone.svg" alt=""> Confete</a><a class="voltar" href="../"><i class="fa-solid fa-arrow-left"></i> Voltar ao app</a></div>
+  <span class="selo"><i class="fa-solid fa-shield-halved"></i> Só para o desenvolvedor</span>
+  <h1>Guia do desenvolvedor</h1>
+  <p>Tudo para publicar, configurar e administrar o Confete: Google Cloud, site, lista de liberação, robô dos stories, app da Meta, clientes e solução de problemas.</p>
 </div></header>
 <main>
   <nav class="indice">
-    <h2>Neste manual</h2>
+    <h2>Neste guia</h2>
     <ol>
       <li><a href="#contas">Onde fica cada coisa</a></li>
       <li><a href="#cloud">Google Cloud (uma vez)</a></li>
@@ -103,7 +103,7 @@ Get-ChildItem -Recurse | Unblock-File
   <section class="passo" id="lista">
     <h2><span class="num">5</span> Lista de liberação (automática com o robô)</h2>
     <p>Só contas liberadas por você cadastram empresas. Colegas convidados por uma empresa liberada entram sem pedido.</p>
-    <div class="caixa ok"><i class="fa-solid fa-robot"></i><div><b>Com o robô publicado (capítulo 6), não há nada a fazer.</b> Na primeira vez que você abre o painel (escudinho), o app cria as planilhas de liberação no seu Drive e avisa o robô. A partir daí, o robô confere a liberação de cada cliente lendo a sua planilha, sempre atualizada: liberou, vale na hora; bloqueou, vale na hora. Não precisa de PowerShell nem de copiar ID.</div></div>
+    <div class="caixa ok"><i class="fa-solid fa-robot"></i><div><b>Com o robô publicado (capítulo 6), não há nada a fazer.</b> Na primeira vez que você abre a <b>Área do desenvolvedor</b>, o app cria as planilhas de liberação no seu Drive e avisa o robô. A partir daí, o robô confere a liberação de cada cliente lendo a sua planilha, sempre atualizada: liberou, vale na hora; bloqueou, vale na hora. Não precisa de PowerShell nem de copiar ID.</div></div>
     <p>Confira no painel › aba <b>Configuração</b>: deve aparecer <span class="btn-ex verde">ativa pelo robô</span>.</p>
     <h3>Sem o robô (opcional)</h3>
     <p>Se preferir não usar o robô, o painel mostra o aviso <b>"Falta 1 passo"</b> com um ID. Copie-o para <code>LICENCAS_ID</code> no <code>docs\config-loja.js</code> e publique com <code>.\publicar.ps1 -Loja</code>. Nesse modo, o app consulta uma lista pública que guarda só códigos dos e-mails liberados.</p>
@@ -153,7 +153,7 @@ Get-ChildItem -Recurse | Unblock-File
         <ol class="acoes">
           <li>No painel do app da Meta: <b>Configurações do app</b> › <b>Básico</b>. Copie o <b>ID do app</b> e a <b>Chave secreta do app</b> (clique em "Mostrar").</li>
           <li>Em <b>Configurações do app › Básico</b>, preencha também a <b>URL da Política de Privacidade</b> (<code>https://adiltonandreapps.github.io/aniversariantes/privacidade.html</code>) e as <b>instruções de exclusão de dados</b> (<code>…/privacidade.html#exclusao</code>).</li>
-          <li>No app Aniversariantes: painel (escudinho) › aba <b>Robô</b>. Cole o <b>ID do app</b>, o <b>ID da configuração</b> e a <b>chave secreta</b>, e toque em <b>Salvar dados da Meta</b>.</li>
+          <li>No Confete: <b>Área do desenvolvedor</b> › aba <b>Robô</b>. Cole o <b>ID do app</b>, o <b>ID da configuração</b> e a <b>chave secreta</b>, e toque em <b>Salvar dados da Meta</b>.</li>
           <li>Deve aparecer <span class="btn-ex verde">app da Meta configurado</span>. A chave secreta fica só no robô e nunca vai para o GitHub.</li>
         </ol>
       </div>
@@ -163,7 +163,7 @@ Get-ChildItem -Recurse | Unblock-File
     <ol class="acoes">
       <li>Enquanto o app não for aprovado, só funcionam contas com função no app. Em <b>API setup with Unified login</b> › <b>Generate access tokens</b>, adicione a conta do Instagram como <b>Instagram Tester</b>.</li>
       <li>Aceite o convite no Instagram <b>pelo navegador</b>: <i>Configurações › Permissões do site › Apps e sites › Convites de testador</i>.</li>
-      <li>No app Aniversariantes, numa empresa de teste: <i>Ajustes › Redes sociais › Conectar o Instagram da empresa</i>, ligue os stories e toque em <b>Publicar os de hoje agora</b> (com um aniversariante de hoje). Confira o story no Instagram.</li>
+      <li>No Confete, numa empresa de teste: <i>Ajustes › Redes sociais › Conectar o Instagram da empresa</i>, ligue os stories e toque em <b>Publicar os de hoje agora</b> (com um aniversariante de hoje). Confira o story no Instagram.</li>
     </ol>
     <h3>6. Pedir a aprovação (Análise do app)</h3>
     <ol class="acoes">
@@ -219,7 +219,7 @@ Get-ChildItem -Recurse | Unblock-File
 
   <section class="passo" id="clientes">
     <h2><span class="num">9</span> Central de clientes</h2>
-    <p>Entre no app com a sua conta e toque no <b>escudinho discreto</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i> no canto da tela de empresas (ou em <i>Minha conta</i>). Só a conta do desenvolvedor vê esse botão e abre o painel; o robô também recusa qualquer outra conta.</p>
+    <p>Entre no app com a sua conta e toque em <span class="btn-ex"><i class="fa-solid fa-shield-halved"></i> Área do desenvolvedor</span>, no rodapé do cartão da tela de empresas (ou no fim de <i>Minha conta</i>). Só a conta do desenvolvedor vê esse botão e abre o painel; o robô também recusa qualquer outra conta.</p>
     <div class="par">
       <div>
         <h3>Resumo</h3>
@@ -281,6 +281,12 @@ Get-ChildItem -Recurse | Unblock-File
       <li>O app instalado nos celulares se atualiza sozinho na próxima abertura.</li>
     </ol>
     <div class="caixa ok"><i class="fa-solid fa-life-ring"></i><div>Antes de enviar, o script sempre guarda uma cópia do código em <code>backups\codigo-local_data.zip</code>. Se algo der errado, o código anterior está lá.</div></div>
+    <h3>Nome e ícone: Confete</h3>
+    <p>O app passou a se chamar <b>Confete</b>, com ícone novo. Para não perder nada, continuam com o nome antigo, de propósito: o endereço do site (<code>…/aniversariantes/</code>), o repositório, a pasta <code>C:\Aniversariantes</code>, as planilhas de liberação, o robô e as pastas "Aniversariantes – nome da empresa" no Drive dos clientes.</p>
+    <ol class="acoes">
+      <li><b>Opcional, recomendado:</b> no Google Cloud, em <i>Google Auth Platform › Branding</i>, troque o nome do app para <b>Confete</b> e envie o logotipo <code>docs\icones\icone-512.png</code>. É o nome que aparece na janela "Escolha uma conta" do Google.</li>
+      <li>Quem já instalou o app no celular vê o nome e o ícone novos depois de abrir o app uma vez com internet (em alguns Androids, só ao reinstalar o atalho).</li>
+    </ol>
   </section>
 
   <section class="passo" id="problemas">
@@ -307,6 +313,6 @@ Get-ChildItem -Recurse | Unblock-File
     <div class="caixa dica"><i class="fa-solid fa-camera"></i><div>Se aparecer algo diferente, tire um print da tela inteira (PowerShell ou app) e envie junto com o que você estava fazendo.</div></div>
   </section>
 </main>
-<footer class="rodape"><div class="dentro">Aniversariantes · Manual do desenvolvedor · Adilton Andre</div></footer>
+<footer class="rodape"><div class="dentro">Confete · Guia do desenvolvedor · Adilton Andre</div></footer>
 </body>
 </html>

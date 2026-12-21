@@ -66,18 +66,22 @@ html = html.replace('<base target="_top">', '');
 html = html.replace(/<\?!= include\('Estilo'\); \?>/, () => ler('Estilo.html') + '\n<style>\n' + lerLoja('loja.css') + '</style>');
 html = html.replace('</head>',
   '  <link rel="manifest" href="manifest.json">\n' +
-  '  <meta name="theme-color" content="#0E2A5A">\n' +
+  '  <meta name="theme-color" content="#6D28D9">\n' +
   '  <meta name="apple-mobile-web-app-capable" content="yes">\n' +
+  '  <meta name="apple-mobile-web-app-title" content="Confete">\n' +
   '  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n' +
   '  <link rel="apple-touch-icon" href="icones/apple-180.png">\n' +
-  '  <link rel="icon" type="image/png" href="icones/icone-192.png">\n' +
+  '  <link rel="icon" type="image/svg+xml" href="icones/icone.svg">\n' +
+  '  <link rel="icon" type="image/png" sizes="32x32" href="icones/favicon-32.png">\n' +
   '  <meta name="description" content="Mensagens e cartões de aniversário para a sua equipe. Os dados ficam no seu Google Drive.">\n' +
   '</head>');
 html = html.replace(/<\?!= include\('Script'\); \?>/, () =>
   '<script src="config-loja.js"></script>\n<script>\n' + regras + '\n' + lerLoja('servidor.js') + '\n' + lerLoja('licencas.js') + '\n' + lerLoja('cartao-canvas.js') + '\n</script>\n' +
   script + '\n<script>\n' + lerLoja('loja-ui.js') + '\n</script>');
 html = html.replace(/<title>.*?<\/title>/, '');
-html = html.replace('<head>', '<head>\n  <title>Aniversariantes</title>');
+html = html.replace('<head>', '<head>\n  <title>Confete – aniversários da equipe</title>');
+// no site, o topo usa o ícone colorido do app
+html = html.replace('<i class="fa-solid fa-champagne-glasses" id="icoMarca"></i>', '<img src="icones/icone.svg" class="ico-marca" alt="">');
 if (html.includes('<?')) throw new Error('Sobrou marcação do Apps Script no index.html');
 
 /* ---------- Grava docs/ ---------- */

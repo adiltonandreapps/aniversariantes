@@ -1,7 +1,7 @@
 /* Service worker do Aniversariantes (versão online) – versão __VERSAO__
  * Guarda só a "casca" do app para abrir rápido. Dados do Google nunca são guardados aqui. */
 const CACHE = 'aniversariantes-__VERSAO__';
-const CASCA = ['./', './index.html', './config-loja.js', './manifest.json', './icones/icone-192.png', './icones/icone-512.png'];
+const CASCA = ['./', './index.html', './config-loja.js', './manifest.json', './icones/icone-192.png', './icones/icone-512.png', './icones/icone.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CASCA)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
