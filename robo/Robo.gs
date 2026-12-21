@@ -15,7 +15,7 @@
  * ============================================================================
  */
 
-const VERSAO_ROBO = '1.1';
+const VERSAO_ROBO = '1.2';
 const GRAPH = 'https://graph.facebook.com/v26.0';
 const DIAS_JANELA = 45;           // o app prepara cartões para os próximos 45 dias
 const MAX_TENTATIVAS = 3;         // tentativas por publicação (uma por hora)
@@ -131,32 +131,44 @@ function lixeira_(id) { if (!id) return; try { DriveApp.getFileById(id).setTrash
 /* ----------------------------------------------------------------------------
  *  Licenças (mesma lista do Painel do desenvolvedor)
  * -------------------------------------------------------------------------- */
-function licencaOk_(email) {
-  email = String(email || '').toLowerCase();
-  if (!email) return false;
-  if (email === prop_('DONO')) return true;
+/** Situação da liberação de um e-mail, lida da planilha privada (a mesma do Painel). */
+function idLicencas_() {
   let id = prop_('LICENCAS_PRIV_ID');
-  if (!id) {   // a lista pode ter sido criada depois de instalar o robô: procura (no máximo 1 vez por hora)
+  if (!id) {   // a lista pode ter sido criada depois de instalar o robô: procura (no máximo a cada 5 min)
     const c0 = CacheService.getScriptCache();
     if (!c0.get('lic_busca')) {
-      c0.put('lic_busca', '1', 3600);
+      c0.put('lic_busca', '1', 300);
       const it = DriveApp.getFilesByName(NOME_LICENCAS);
       if (it.hasNext()) { id = it.next().getId(); props_().setProperty('LICENCAS_PRIV_ID', id); }
     }
   }
-  if (!id) return true;   // lista ainda não criada: não bloqueia
+  return id;
+}
+function situacao_(email) {
+  email = String(email || '').toLowerCase().trim();
+  if (!email) return { ok: false, motivo: 'NAO_LIBERADO' };
+  if (email === prop_('DONO')) return { ok: true, motivo: 'DEV', limite: 999 };
+  const id = idLicencas_();
+  if (!id) return { ok: false, motivo: 'SEM_CONFIG' };
+  const v = SpreadsheetApp.openById(id).getSheets()[0].getDataRange().getValues();
+  const l = v.slice(1).find(x => String(x[0]).trim().toLowerCase() === email);
+  if (!l) return { ok: false, motivo: 'NAO_LIBERADO' };
+  const status = String(l[3]).toUpperCase();
+  const val = l[5] instanceof Date ? Utilities.formatDate(l[5], 'America/Porto_Velho', 'yyyy-MM-dd') : String(l[5] || '').trim();
+  if (status === 'BLOQUEADO') return { ok: false, motivo: 'BLOQUEADO' };
+  if (val && /^\d{4}-\d{2}-\d{2}$/.test(val) && hojeEm_() > val) return { ok: false, motivo: 'VENCIDO', validade: val };
+  return { ok: status === 'ATIVO', motivo: status === 'ATIVO' ? 'ATIVO' : 'NAO_LIBERADO', limite: parseInt(l[4], 10) || 1, validade: val };
+}
+function licencaOk_(email) {
+  email = String(email || '').toLowerCase();
+  if (!email) return false;
+  if (email === prop_('DONO')) return true;
+  if (!idLicencas_()) return true;   // lista ainda não criada: não bloqueia a publicação
   const c = CacheService.getScriptCache(), k = 'lic_' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
   const salvo = c.get(k); if (salvo) return salvo === 'S';
   let ok = false;
-  try {
-    const v = SpreadsheetApp.openById(id).getSheets()[0].getDataRange().getValues();
-    const l = v.slice(1).find(x => String(x[0]).trim().toLowerCase() === email);
-    if (l) {
-      const status = String(l[3]).toUpperCase(), val = l[5] instanceof Date ? Utilities.formatDate(l[5], 'America/Porto_Velho', 'yyyy-MM-dd') : String(l[5] || '').trim();
-      ok = status === 'ATIVO' && !(val && /^\d{4}-\d{2}-\d{2}$/.test(val) && hojeEm_() > val);
-    }
-  } catch (e) { ok = true; }
-  c.put(k, ok ? 'S' : 'N', 600);
+  try { ok = situacao_(email).ok; } catch (e) { ok = true; }
+  c.put(k, ok ? 'S' : 'N', 60);
   return ok;
 }
 
@@ -180,6 +192,14 @@ function quem_(token) {
 
 /** Confere se a pessoa tem acesso à empresa (lendo a planilha dela com o token dela). */
 function acesso_(token, empresaId, precisaAdmin) {
+  const r = membro_(token, empresaId);
+  if (precisaAdmin && r.perfil !== 'ADMIN') throw new Error('Só administradores podem mudar os stories automáticos.');
+  if (!licencaOk_(r.dono)) throw new Error('A liberação desta empresa está suspensa. Fale com o desenvolvedor.');
+  return r;
+}
+
+/** Confere se a pessoa faz parte da equipe da empresa (sem olhar a liberação). */
+function membro_(token, empresaId) {
   const q = quem_(token);
   if (!/^[\w-]{20,}$/.test(String(empresaId || ''))) throw new Error('Empresa inválida.');
   const c = CacheService.getScriptCache(), k = 'ac_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token + '|' + empresaId)).slice(0, 40);
@@ -195,8 +215,6 @@ function acesso_(token, empresaId, precisaAdmin) {
     a = { perfil: String(linha[2] || '').toUpperCase(), dono: String(((f.owners || [])[0] || {}).emailAddress || q.email).toLowerCase(), nomeArquivo: f.name || '' };
     c.put(k, JSON.stringify(a), 300);
   }
-  if (precisaAdmin && a.perfil !== 'ADMIN') throw new Error('Só administradores podem mudar os stories automáticos.');
-  if (!licencaOk_(a.dono)) throw new Error('A liberação desta empresa está suspensa. Fale com o desenvolvedor.');
   return { email: q.email, aud: q.aud, perfil: a.perfil, dono: a.dono, nomeArquivo: a.nomeArquivo };
 }
 
@@ -239,7 +257,7 @@ function pagina_(titulo, texto, ok) {
 function acao_(req) {
   const a = req.acao;
   const lock = LockService.getScriptLock();
-  const escreve = ['salvar', 'sincronizar', 'enviarCartao', 'desconectarInstagram', 'publicarHoje', 'devConfigurar', 'registrarEmpresa', 'registrarPedido', 'devPedido'].indexOf(a) >= 0;
+  const escreve = ['salvar', 'sincronizar', 'enviarCartao', 'desconectarInstagram', 'publicarHoje', 'devConfigurar', 'registrarEmpresa', 'registrarPedido', 'devPedido', 'devAvisarCliente'].indexOf(a) >= 0;
   if (escreve) lock.waitLock(25000);
   try {
     switch (a) {
@@ -257,6 +275,8 @@ function acao_(req) {
       case 'registrarPedido': return registrarPedido_(req);
       case 'devClientes': return devClientes_(req);
       case 'devPedido': return devPedido_(req);
+      case 'licenca': return licenca_(req);
+      case 'devAvisarCliente': return devAvisarCliente_(req);
       default: throw new Error('Ação desconhecida.');
     }
   } finally { if (escreve) lock.releaseLock(); }
@@ -631,11 +651,14 @@ function registrarPedido_(req) {
   if (i < 0 && v.length > 1000) throw new Error('Muitos pedidos. Tente pelo WhatsApp.');
   const linha = [q.email, txt_(d.nome), txt_(d.empresa), txt_(d.cidade, 80), txt_(d.whatsapp, 30), agoraTxt_(), 'PENDENTE', agoraTxt_()];
   if (i > 0) sh.getRange(i + 1, 1, 1, CAB_PEDIDOS.length).setValues([linha]); else sh.appendRow(linha);
+  if (!situacao_(q.email).ok) avisarDevPedido_(q.email, linha);
   return { ok: true };
 }
 
 function devClientes_(req) {
   exigirDono_(req);
+  if (/^https?:\/\/[\w.:-]+\/[\w\/.-]*$/.test(String(req.appUrl || '')) && prop_('APP_URL') !== req.appUrl) props_().setProperty('APP_URL', req.appUrl);
+  if (/^[\w-]{20,}$/.test(String(req.licencasPrivId || '')) && prop_('LICENCAS_PRIV_ID') !== req.licencasPrivId) props_().setProperty('LICENCAS_PRIV_ID', req.licencasPrivId);
   const ler = (nome, cab) => aba_(nome, cab).getDataRange().getValues().slice(1);
   const emps = ler('Empresas', CAB_EMPRESAS).filter(l => l[0]).map(l => ({
     id: String(l[0]), nome: String(l[1]), cidade: String(l[2]), dono: String(l[3]).toLowerCase(), aniversariantes: Number(l[4]) || 0,
@@ -655,5 +678,58 @@ function devPedido_(req) {
   const v = sh.getDataRange().getValues();
   const i = v.findIndex((l, k) => k > 0 && String(l[0]).toLowerCase() === email);
   if (i > 0) { v[i][6] = sit; v[i][7] = agoraTxt_(); sh.getRange(i + 1, 1, 1, CAB_PEDIDOS.length).setValues([v[i].slice(0, CAB_PEDIDOS.length)]); }
+  return { ok: true };
+}
+
+/* ----------------------------------------------------------------------------
+ *  Liberação pelo robô (dispensa o LICENCAS_ID no site) e avisos por e-mail
+ * -------------------------------------------------------------------------- */
+function licenca_(req) {
+  const q = quem_(req.token);
+  const email = String(req.email || q.email).toLowerCase().trim();
+  if (email !== q.email) {   // só pode consultar o DONO de uma empresa da qual participa
+    if (!req.empresaId) throw new Error('Acesso negado.');
+    const m = membro_(req.token, req.empresaId);
+    if (m.dono !== email) throw new Error('Acesso negado.');
+  }
+  return situacao_(email);
+}
+
+function base64Url_(txt) { return Utilities.base64Encode(txt, Utilities.Charset.UTF_8).replace(/=+$/, ''); }
+
+function avisarDevPedido_(email, l) {
+  const dono = prop_('DONO'), app = prop_('APP_URL');
+  if (!dono) return;
+  const c = CacheService.getScriptCache(), k = 'avp_' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  if (c.get(k)) return;   // no máximo 1 e-mail por pedido a cada 6 horas
+  c.put(k, '1', 21600);
+  const link = app ? app + '#liberar=' + base64Url_(JSON.stringify({ e: email, n: l[1], emp: l[2], c: l[3], w: l[4] })) : '';
+  const linhas = [['Nome', l[1]], ['Empresa', l[2]], ['Cidade', l[3]], ['WhatsApp', l[4]], ['E-mail', email]].filter(x => x[1]);
+  const html = '<div style="font-family:Arial,sans-serif;max-width:480px">' +
+    '<h2 style="color:#1E4FA3;margin:0 0 10px">Novo pedido de liberação</h2>' +
+    '<table style="border-collapse:collapse;font-size:14px">' + linhas.map(x => '<tr><td style="padding:4px 12px 4px 0;color:#5B6680">' + x[0] + '</td><td style="padding:4px 0"><b>' + x[1] + '</b></td></tr>').join('') + '</table>' +
+    (link ? '<p style="margin:22px 0"><a href="' + link + '" style="background:#1F8A4C;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold;display:inline-block">Abrir e liberar</a></p>' +
+      '<p style="color:#5B6680;font-size:12px">O botão abre o painel do desenvolvedor já preenchido. Entre com a sua conta e toque em Liberar.</p>'
+      : '<p>Abra o app → painel do desenvolvedor → aba Pedidos.</p>') + '</div>';
+  try {
+    MailApp.sendEmail({ to: dono, subject: 'Aniversariantes: pedido de ' + (l[1] || email) + (l[2] ? ' – ' + l[2] : ''), htmlBody: html,
+      body: 'Novo pedido de liberação\n' + linhas.map(x => x[0] + ': ' + x[1]).join('\n') + (link ? '\n\nLiberar: ' + link : '') });
+  } catch (e) { }
+}
+
+function devAvisarCliente_(req) {
+  exigirDono_(req);
+  const email = String(req.email || '').toLowerCase().trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('E-mail inválido.');
+  const app = prop_('APP_URL') || '';
+  const nome = txt_(req.nome).split(' ')[0];
+  const html = '<div style="font-family:Arial,sans-serif;max-width:480px">' +
+    '<h2 style="color:#1F8A4C;margin:0 0 10px">✅ Sua conta foi liberada!</h2>' +
+    '<p>Olá' + (nome ? ', ' + nome : '') + '! A conta <b>' + email + '</b> já pode usar o app <b>Aniversariantes</b>.</p>' +
+    (app ? '<p style="margin:22px 0"><a href="' + app + '" style="background:#1E4FA3;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold;display:inline-block">Abrir o app e cadastrar a empresa</a></p>' +
+      '<p style="font-size:13px">Passo a passo: <a href="' + app + 'manual/uso.html">Manual – Como usar o app</a></p>' : '') +
+    '<p style="color:#5B6680;font-size:12px">Entre com a mesma conta Google (' + email + ').</p></div>';
+  MailApp.sendEmail({ to: email, subject: 'Sua conta no Aniversariantes foi liberada', htmlBody: html,
+    body: 'Sua conta ' + email + ' foi liberada no app Aniversariantes.' + (app ? '\nAbra: ' + app + '\nManual: ' + app + 'manual/uso.html' : '') });
   return { ok: true };
 }

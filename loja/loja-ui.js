@@ -360,7 +360,8 @@ const TEXTO_MOTIVO = {
   NAO_LIBERADO: 'Para usar o Aniversariantes, a sua conta precisa ser liberada pelo desenvolvedor.',
   BLOQUEADO: 'O acesso desta conta foi suspenso pelo desenvolvedor.',
   VENCIDO: 'A liberação desta conta venceu.',
-  SEM_CONFIG: 'O app ainda está sendo configurado pelo desenvolvedor.'
+  SEM_CONFIG: 'O app ainda está sendo configurado pelo desenvolvedor.',
+  SEM_RESPOSTA: 'Não consegui conferir a liberação agora. Confira a internet e tente de novo em instantes.'
 };
 
 let vigiaLiberacao = null;
@@ -490,10 +491,10 @@ async function painelDev(aba) {
   try {
     await garantirToken();
     if (!ehDesenvolvedor_(G.email)) { box.innerHTML = '<div class="vazio">Somente o desenvolvedor.</div>'; return; }
-    const [lic, rob] = await Promise.all([
-      devListar_(),
-      CFG_LOJA.ROBO_URL ? roboChamar_('devClientes').catch(e => ({ erro: msgErro(e) })) : Promise.resolve({ semRobo: true })
-    ]);
+    const lic = await devListar_();
+    const rob = CFG_LOJA.ROBO_URL
+      ? await roboChamar_('devClientes', { appUrl: location.origin + location.pathname, licencasPrivId: lic.ids.privado }).catch(e => ({ erro: msgErro(e) }))
+      : { semRobo: true };
     DEV.dados = { lic: lic, rob: rob };
     desenharPainelDev();
     const pedido = lerPedidoDoLink_();
@@ -512,15 +513,20 @@ function desenharPainelDev() {
   const pedidos = ((rob && rob.pedidos) || []).filter(p => p.situacao === 'PENDENTE' && !comLic.has(p.email));
   const n = { ativo: 0, vencendo: 0, vencido: 0, bloqueado: 0 };
   lista.forEach(x => n[situacaoCliente_(x).k]++);
-  const configurado = CFG_LOJA.LICENCAS_ID === lic.ids.publico;
+  const pelaLista = CFG_LOJA.LICENCAS_ID === lic.ids.publico, peloRobo = !CFG_LOJA.LICENCAS_ID && CFG_LOJA.ROBO_URL && rob && !rob.erro;
+  const configurado = pelaLista || peloRobo;
   const num = (v, rot, ic, alvo, cls) => '<button type="button" class="dev-num ' + (cls || '') + '" data-ir="' + alvo + '"><i class="' + ic + '"></i><b>' + v + '</b><span>' + rot + '</span></button>';
   box.innerHTML =
     '<div class="barra"><button class="btn btn-sec" id="devVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>' +
     '<a class="btn btn-sec" href="manual/desenvolvedor.html" target="_blank" rel="noopener" title="Manual do desenvolvedor" style="margin-left:auto"><i class="fa-solid fa-book"></i> Manual</a>' +
     '<button class="btn btn-prim" id="devNovo"><i class="fa-solid fa-user-plus"></i> Novo cliente</button></div>' +
     '<h2 class="titulo"><i class="fa-solid fa-shield-halved"></i> Painel do desenvolvedor</h2>' +
-    (configurado ? '' : '<div class="aviso-linha" style="display:block;margin-bottom:10px"><b>Falta 1 passo para a liberação funcionar:</b> copie o ID abaixo para <code>LICENCAS_ID</code> no <code>docs\\config-loja.js</code> e publique de novo (<code>.\\publicar.ps1 -Loja</code>).' +
-      '<br><input readonly id="devIdPub" value="' + esc(lic.ids.publico) + '" style="margin-top:8px"><button class="btn btn-sec btn-peq" id="devCopiar" style="margin-top:6px"><i class="fa-solid fa-copy"></i> Copiar ID</button></div>') +
+    (configurado ? '' : CFG_LOJA.ROBO_URL && !CFG_LOJA.LICENCAS_ID
+      ? '<div class="aviso-linha" style="display:block;margin-bottom:10px"><b>O robô não respondeu</b> e é ele que confere a liberação dos clientes: ' + esc((rob && rob.erro) || '') + '<br>Toque em <b>Atualizar</b> daqui a pouco. Se continuar, veja a aba <b>Robô</b>.' +
+        '<br><button class="btn btn-sec btn-peq" id="devRecarregar" style="margin-top:6px"><i class="fa-solid fa-rotate"></i> Atualizar</button></div>'
+      : '<div class="aviso-linha" style="display:block;margin-bottom:10px"><b>Falta 1 passo para a liberação funcionar.</b> O jeito mais fácil: publique o robô uma vez (<code>.\\publicar.ps1 -Robo</code>) e pronto, não precisa de mais nada. ' +
+        'Ou copie o ID abaixo para <code>LICENCAS_ID</code> no <code>docs\\config-loja.js</code> e publique (<code>.\\publicar.ps1 -Loja</code>).' +
+        '<br><input readonly id="devIdPub" value="' + esc(lic.ids.publico) + '" style="margin-top:8px"><button class="btn btn-sec btn-peq" id="devCopiar" style="margin-top:6px"><i class="fa-solid fa-copy"></i> Copiar ID</button></div>') +
     '<div class="dev-nums">' +
     num(n.ativo + n.vencendo, 'clientes ativos', 'fa-solid fa-user-check', 'clientes:ativos', 'ok') +
     num(n.vencendo, 'vencem em 30 dias', 'fa-solid fa-hourglass-half', 'clientes:vencendo', n.vencendo ? 'aviso' : '') +
@@ -534,6 +540,7 @@ function desenharPainelDev() {
     '<div id="devConteudo"></div>';
   $('#devVoltar').onclick = () => { if (SESSAO.ok) iniciar(); else telaEmpresas(true); };
   $('#devNovo').onclick = () => formDev(null);
+  if ($('#devRecarregar')) $('#devRecarregar').onclick = () => painelDev();
   if ($('#devCopiar')) $('#devCopiar').onclick = () => { copiarTexto(lic.ids.publico); toast('ID copiado. Cole em LICENCAS_ID no config-loja.js.', 'ok'); };
   box.querySelectorAll('[data-dev-aba]').forEach(b => b.onclick = () => { DEV.aba = b.dataset.devAba; desenharPainelDev(); });
   box.querySelectorAll('.dev-num').forEach(b => b.onclick = () => {
@@ -698,12 +705,13 @@ function devAbaEmpresas(c, empresas, lista, rob) {
 
 function devAbaConfig(c, lic, rob) {
   const link = location.origin + location.pathname;
-  const configurado = CFG_LOJA.LICENCAS_ID === lic.ids.publico;
   c.innerHTML = '<div class="painel">' +
     '<h3><i class="fa-solid fa-link"></i> Link do app</h3><p class="dica">Mande este link para os clientes.</p>' +
     '<div style="display:flex;gap:6px"><input readonly value="' + esc(link) + '"><button class="btn btn-sec btn-peq" id="cfgLink"><i class="fa-solid fa-copy"></i></button></div>' +
     '<h3 style="margin-top:16px"><i class="fa-solid fa-key"></i> Lista de liberação</h3>' +
-    (configurado ? '<p><span class="chip ok"><i class="fa-solid fa-check"></i> ativa</span></p>' : '<p class="aviso-linha" style="display:block">Ainda não ativa: copie o ID público para <code>LICENCAS_ID</code> no <code>docs\\config-loja.js</code> e publique.</p>') +
+    (CFG_LOJA.LICENCAS_ID === lic.ids.publico ? '<p><span class="chip ok"><i class="fa-solid fa-check"></i> ativa (lista pública)</span></p>'
+      : CFG_LOJA.ROBO_URL && !CFG_LOJA.LICENCAS_ID ? '<p>' + (rob && !rob.erro ? '<span class="chip ok"><i class="fa-solid fa-check"></i> ativa pelo robô</span>' : '<span class="chip erro">robô sem resposta</span>') + ' <span class="sub">(não precisa do LICENCAS_ID)</span></p>'
+      : '<p class="aviso-linha" style="display:block">Ainda não ativa: publique o robô (<code>.\\publicar.ps1 -Robo</code>) ou copie o ID público para <code>LICENCAS_ID</code> e publique.</p>') +
     '<p class="sub">ID público: <code>' + esc(lic.ids.publico) + '</code></p>' +
     '<p class="dica"><a href="https://docs.google.com/spreadsheets/d/' + esc(lic.ids.privado) + '/edit" target="_blank">Planilha privada (e-mails)</a> · ' +
     '<a href="https://docs.google.com/spreadsheets/d/' + esc(lic.ids.publico) + '/edit" target="_blank">Planilha pública (só códigos)</a></p>' +
@@ -743,27 +751,41 @@ function formDev(x, pedido) {
       const r = await devSalvar_(d);
       if (pedido) history.replaceState(null, '', location.pathname);
       if ((pedido || r.novo) && CFG_LOJA.ROBO_URL) roboChamar_('devPedido', { email: String(d.email).trim().toLowerCase(), situacao: 'LIBERADO' }).catch(() => { });
-      if (r.novo || pedido) return avisoLiberado(d);
+      if (r.novo || pedido) return avisoLiberado(d, true);
       toast('Cliente atualizado.', 'ok'); fecharModal(); painelDev();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
 }
 
 /** Depois de liberar: um toque para avisar o cliente. */
-function avisoLiberado(d) {
+function avisoLiberado(d, novo) {
   const link = location.origin + location.pathname;
   const msg = 'Olá' + (d.nome ? ', ' + d.nome.split(' ')[0] : '') + '! ✅ Sua conta (' + d.email + ') foi *liberada* no app *Aniversariantes*.\n\n' +
     'Abra ' + link + ' , entre com o Google e cadastre a sua empresa.\nManual: ' + link + 'manual/uso.html';
   const fone = String(d.whatsapp || '').replace(/\D/g, '');
-  abrirModal('Conta liberada!', '<div style="text-align:center"><i class="fa-solid fa-circle-check fa-3x" style="color:#22A55A"></i>' +
+  const porRobo = !!CFG_LOJA.ROBO_URL;
+  abrirModal(novo ? 'Conta liberada!' : 'Reenviar acesso', '<div style="text-align:center"><i class="fa-solid fa-circle-check fa-3x" style="color:#22A55A"></i>' +
     '<p><b>' + esc(d.email) + '</b> já pode cadastrar ' + (parseInt(d.limite, 10) > 1 ? 'até ' + esc(d.limite) + ' empresas' : '1 empresa') + '.</p>' +
-    '<p class="sub">Se a tela de pedido do cliente estiver aberta, ela muda sozinha em até 30 segundos.</p></div>' +
+    (novo && porRobo ? '<p id="avStatusEmail" class="sub"><i class="fa-solid fa-spinner fa-spin"></i> Enviando e-mail de aviso ao cliente…</p>' : '') +
+    (novo ? '<p class="sub">Se a tela de pedido do cliente estiver aberta, ela muda sozinha em até 30 segundos.</p>' : '') + '</div>' +
     (fone ? '<button class="btn btn-whats" id="avWhats" style="width:100%;padding:13px"><i class="fa-brands fa-whatsapp"></i> Avisar o cliente pelo WhatsApp</button>' : '') +
-    '<button class="btn btn-sec" id="avEmail" style="width:100%;margin-top:8px"><i class="fa-solid fa-envelope"></i> Avisar por e-mail</button>' +
+    '<button class="btn btn-sec" id="avEmail" style="width:100%;margin-top:8px"><i class="fa-solid fa-envelope"></i> ' + (novo && porRobo ? 'Mandar o e-mail de novo' : 'Avisar por e-mail') + '</button>' +
     '<button class="btn btn-sec" id="avFechar" style="width:100%;margin-top:8px">Fechar</button>');
   if ($('#avWhats')) $('#avWhats').onclick = () => abrir('https://wa.me/' + (fone.length <= 11 ? '55' + fone : fone) + '?text=' + encodeURIComponent(msg));
-  $('#avEmail').onclick = () => { location.href = 'mailto:' + d.email + '?subject=' + encodeURIComponent('Sua conta no Aniversariantes foi liberada') + '&body=' + encodeURIComponent(msg.replace(/\*/g, '')); };
+  const enviarEmail = async () => {
+    if (!porRobo) { location.href = 'mailto:' + d.email + '?subject=' + encodeURIComponent('Sua conta no Aniversariantes foi liberada') + '&body=' + encodeURIComponent(msg.replace(/\*/g, '')); return; }
+    try {
+      await roboChamar_('devAvisarCliente', { email: String(d.email).trim().toLowerCase(), nome: d.nome || '' });
+      if ($('#avStatusEmail')) $('#avStatusEmail').innerHTML = '<i class="fa-solid fa-envelope-circle-check" style="color:#22A55A"></i> E-mail de aviso enviado para o cliente.';
+      else toast('E-mail enviado para ' + d.email + '.', 'ok');
+    } catch (er) {
+      if ($('#avStatusEmail')) $('#avStatusEmail').innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Não consegui mandar o e-mail (' + esc(msgErro(er)) + '). Use o WhatsApp.';
+      else toast(msgErro(er), 'erro');
+    }
+  };
+  $('#avEmail').onclick = e => ocupado(e.currentTarget, enviarEmail);
   $('#avFechar').onclick = () => { fecharModal(); painelDev(); };
+  if (novo && porRobo) enviarEmail();
 }
 
 /* ---------------- Cadastro da empresa (substitui o "Primeiro acesso") ---------------- */

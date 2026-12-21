@@ -80,7 +80,11 @@ O script:
 
 Em 1 a 2 minutos o app fica no ar em **https://adiltonandreapps.github.io/aniversariantes/**.
 
-## Passo 4 – Ligar a liberação pelo desenvolvedor (uma vez só)
+## Passo 4 – Liberação pelo desenvolvedor
+
+> **Com o robô publicado (`.\publicar.ps1 -Robo`), este passo é automático:** o app pergunta ao robô quem está liberado, e você não precisa copiar o `LICENCAS_ID`. Cada pedido também chega no seu e-mail com o botão **Abrir e liberar** (dá para liberar pelo celular), e o cliente recebe um e-mail automático quando é liberado. Os itens abaixo só valem se você **não** usar o robô.
+
+### Sem o robô (opcional)
 1. Abra o app com a conta **adiltonandreapps@gmail.com** e toque no **escudinho discreto** 🛡 no canto da tela de empresas (ou em *Minha conta*). É o painel do desenvolvedor.
 2. Na primeira vez, o painel cria no seu Drive duas planilhas:
    - **Licenças (privado):** e-mails, nomes e observações. Só você abre.

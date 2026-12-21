@@ -47,8 +47,10 @@ async function lerLicencasPublicas_(forcar) {
  * Situação de uma conta: { ok, motivo, limite, validade }
  *  motivo: 'DEV' | 'ATIVO' | 'SEM_CONFIG' | 'NAO_LIBERADO' | 'BLOQUEADO' | 'VENCIDO'
  */
-async function situacaoLicenca_(email, forcar) {
+async function situacaoLicenca_(email, forcar, empresaId) {
   if (ehDesenvolvedor_(email)) return { ok: true, motivo: 'DEV', limite: 999 };
+  // Sem LICENCAS_ID no site: quem responde é o robô (ele lê a planilha privada, sempre atualizada)
+  if (!CFG_LOJA.LICENCAS_ID && CFG_LOJA.ROBO_URL) return licencaPeloRobo_(email, forcar, empresaId);
   const mapa = await lerLicencasPublicas_(forcar);
   if (!mapa) return { ok: false, motivo: 'SEM_CONFIG' };
   const l = mapa[await hashEmail_(email)];
@@ -66,7 +68,8 @@ async function situacaoEmpresa_(idPlanilha) {
   let dono = '';
   try { dono = ((((await infoArquivo_(idPlanilha, 'owners(emailAddress)')).owners) || [])[0] || {}).emailAddress || ''; } catch (e) { }
   if (!dono) return { ok: true, motivo: 'SEM_DONO' };   // Drive compartilhado: não dá para conferir
-  const s = await situacaoLicenca_(dono);
+  const s = await situacaoLicenca_(dono, false, idPlanilha);
+  if (s.motivo === 'SEM_RESPOSTA') return { ok: true, motivo: 'SEM_RESPOSTA', dono: dono.toLowerCase() };   // robô fora do ar: não tranca quem já usa
   return Object.assign(s, { dono: dono.toLowerCase() });
 }
 
@@ -181,4 +184,27 @@ function lerPedidoDoLink_() {
   const m = location.hash.match(/liberar=([A-Za-z0-9+/_-]+)/);
   if (!m) return null;
   try { return JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return null; }
+}
+
+/* ---------- Liberação consultada no robô (dispensa o LICENCAS_ID) ---------- */
+const CACHE_LIC_ROBO = {};
+async function licencaPeloRobo_(email, forcar, empresaId) {
+  const k = String(email || '').toLowerCase() + '|' + (empresaId || '');
+  const c = CACHE_LIC_ROBO[k];
+  if (!forcar && c && Date.now() - c.t < 60000) return c.v;
+  let v;
+  try {
+    await garantirToken();
+    const corpo = { acao: 'licenca', token: G.token, email: String(email || '').toLowerCase() };
+    if (empresaId) corpo.empresaId = empresaId;
+    const r = await fetch(CFG_LOJA.ROBO_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) });
+    const j = await r.json();
+    if (!j.ok) { if (j.erro === 'SESSAO_GOOGLE') throw new Error('SESSAO_GOOGLE'); throw new Error(j.erro || 'erro'); }
+    v = j.r;
+  } catch (e) {
+    if (e.message === 'SESSAO_GOOGLE') throw e;
+    return { ok: false, motivo: 'SEM_RESPOSTA', erro: e.message };
+  }
+  CACHE_LIC_ROBO[k] = { t: Date.now(), v: v };
+  return v;
 }

@@ -26,7 +26,7 @@
       <li><a href="#cloud">Google Cloud (uma vez)</a></li>
       <li><a href="#config">Configurar o site</a></li>
       <li><a href="#publicar">Publicar o site</a></li>
-      <li><a href="#lista">Ligar a lista de liberação</a></li>
+      <li><a href="#lista">Lista de liberação</a></li>
       <li><a href="#robo">Robô dos stories</a></li>
       <li><a href="#meta">App da Meta (Instagram)</a></li>
       <li><a href="#liberar">Liberar um cliente</a></li>
@@ -101,12 +101,13 @@ Get-ChildItem -Recurse | Unblock-File
   </section>
 
   <section class="passo" id="lista">
-    <h2><span class="num">5</span> Ligar a lista de liberação (uma vez)</h2>
-    <ol class="acoes">
-      <li>Abra o app com a sua conta e toque no <b>escudinho</b> <i class="fa-solid fa-shield-halved" style="color:#9AA5BC"></i>. O painel cria as duas planilhas de liberação no seu Drive.</li>
-      <li>Aparece o aviso <b>"Falta 1 passo"</b> com um ID. Toque em <b>Copiar ID</b> e cole em <code>LICENCAS_ID</code> no <code>docs\config-loja.js</code>.</li>
-      <li>Publique de novo: <code>.\publicar.ps1 -Loja</code>. A partir daí, só contas liberadas por você cadastram empresas; colegas convidados por uma empresa liberada entram sem pedido.</li>
-    </ol>
+    <h2><span class="num">5</span> Lista de liberação (automática com o robô)</h2>
+    <p>Só contas liberadas por você cadastram empresas. Colegas convidados por uma empresa liberada entram sem pedido.</p>
+    <div class="caixa ok"><i class="fa-solid fa-robot"></i><div><b>Com o robô publicado (capítulo 6), não há nada a fazer.</b> Na primeira vez que você abre o painel (escudinho), o app cria as planilhas de liberação no seu Drive e avisa o robô. A partir daí, o robô confere a liberação de cada cliente lendo a sua planilha, sempre atualizada: liberou, vale na hora; bloqueou, vale na hora. Não precisa de PowerShell nem de copiar ID.</div></div>
+    <p>Confira no painel › aba <b>Configuração</b>: deve aparecer <span class="btn-ex verde">ativa pelo robô</span>.</p>
+    <h3>Sem o robô (opcional)</h3>
+    <p>Se preferir não usar o robô, o painel mostra o aviso <b>"Falta 1 passo"</b> com um ID. Copie-o para <code>LICENCAS_ID</code> no <code>docs\config-loja.js</code> e publique com <code>.\publicar.ps1 -Loja</code>. Nesse modo, o app consulta uma lista pública que guarda só códigos dos e-mails liberados.</p>
+    <div class="caixa dica"><i class="fa-solid fa-shield-halved"></i><div>Se o robô ficar fora do ar por um instante, quem já usa o app continua entrando; só os cadastros novos esperam o robô voltar.</div></div>
   </section>
 
 
@@ -177,7 +178,8 @@ Get-ChildItem -Recurse | Unblock-File
 
   <section class="passo" id="liberar">
     <h2><span class="num">8</span> Liberar um cliente (1 minuto)</h2>
-    <p>O cliente abre o link do app, entra com o Google e toca em <b>Enviar pedido</b>. Você recebe o pedido no WhatsApp (e na aba <b>Pedidos</b> da central, se o robô estiver publicado).</p>
+    <p>O cliente abre o link do app, entra com o Google e toca em <b>Enviar pedido</b>. O pedido chega para você de três jeitos: no <b>WhatsApp</b>, por <b>e-mail</b> (com o botão <b>Abrir e liberar</b>) e na aba <b>Pedidos</b> do painel.</p>
+    <div class="caixa ok"><i class="fa-solid fa-mobile-screen"></i><div><b>Liberar pelo celular, sem computador:</b> abra o e-mail do pedido e toque em <b>Abrir e liberar</b> (ou no link da mensagem do WhatsApp), entre com a sua conta Google e toque em <b>Liberar</b>. O cliente recebe na hora um <b>e-mail automático</b> avisando que foi liberado, com o link do app e do manual, e já pode entrar.</div></div>
     <h3>1. Abrir o link do pedido</h3>
     <div class="par">
       <div>
@@ -292,6 +294,8 @@ Get-ChildItem -Recurse | Unblock-File
       <tr><td>O site abre com "Configuração pendente"</td><td>Falta o <code>CLIENT_ID</code> no <code>docs\config-loja.js</code> (passo 3). Preencha e publique.</td></tr>
       <tr><td>GitHub Pages mostra 404</td><td>O repositório precisa ser <b>público</b> e o Pages ligado em <i>Settings › Pages › main /docs</i>. Espere 1–2 minutos depois de publicar.</td></tr>
       <tr><td>Um cliente não consegue entrar com o Google ("acesso bloqueado")</td><td>A tela de consentimento está em <b>Teste</b>: adicione o e-mail em <i>Usuários de teste</i> ou clique em <b>Publicar app</b> (passo 2).</td></tr>
+      <tr><td>Painel mostra "Falta 1 passo" ou "O robô não respondeu"</td><td>Publique o robô (<code>.\publicar.ps1 -Robo</code>) e rode <b>instalar</b> no editor na primeira vez. Com o robô no ar, a liberação funciona sem o <code>LICENCAS_ID</code>. Se ele só demorou, toque em <b>Atualizar</b>.</td></tr>
+      <tr><td>Não chegou o e-mail do pedido ou o aviso ao cliente</td><td>Os e-mails saem da sua conta Google pelo robô. Confira o spam e a aba <b>Pedidos</b> do painel. O robô manda no máximo um e-mail por pedido a cada 6 horas.</td></tr>
       <tr><td>Cliente vê "Peça a liberação" mesmo liberado</td><td>Confira se o e-mail liberado é exatamente o da conta Google que ele usa. Peça para tocar em <b>Já fui liberado(a): verificar</b>.</td></tr>
       <tr><td>Empresa de um cliente "indisponível"</td><td>A liberação do dono está bloqueada ou vencida: <b>Renovar</b> ou <b>Liberar de novo</b> na central de clientes.</td></tr>
       <tr><td>Cliente esqueceu o PIN</td><td>Na tela do PIN: <b>Esqueci o PIN</b> (confirma com a conta Google e cria outro). Ou o administrador da empresa toca em <b>Pedir PIN novo</b>.</td></tr>
