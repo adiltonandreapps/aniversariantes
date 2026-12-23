@@ -35,6 +35,7 @@ function hojeTexto_() { const p = hojePartes_(); return pad_(p[2]) + '/' + pad_(
 /* ---------------- Chamadas ao Google ---------------- */
 async function gfetch(url, opt) {
   opt = opt || {};
+  if (modoSenha_()) return proxyFetch_(url, opt);   // entrou com usuário e senha: o robô fala com o Google
   if (!G.token || Date.now() > G.exp - 30000) throw new Error('SESSAO_GOOGLE');
   opt.headers = Object.assign({ Authorization: 'Bearer ' + G.token }, opt.headers || {});
   if (opt.json !== undefined) { opt.body = JSON.stringify(opt.json); opt.headers['Content-Type'] = 'application/json'; delete opt.json; }
@@ -51,6 +52,56 @@ async function gfetch(url, opt) {
   const ct = r.headers.get('content-type') || '';
   return ct.indexOf('json') >= 0 ? r.json() : r.text();
 }
+
+/* ---------------- Acesso com usuário e senha (sem conta Google) ----------------
+ * Quem entra com senha não tem token do Google: cada chamada às Planilhas/Drive
+ * vai para o robô, que confere a sessão e só abre os arquivos desta empresa. */
+let SENHA = null;   // { sessao, empresaId, raiz, codigo, usuario: {usuario, nome, perfil}, exp }
+function modoSenha_() { return !!(SENHA && SENHA.sessao); }
+function b64ParaBytes_(b64) { const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+async function blobB64_(blob) { const u = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); }); return String(u).split(',')[1] || ''; }
+async function roboPost_(corpo) {
+  if (!CFG_LOJA.ROBO_URL) throw new Error('O acesso com usuário e senha ainda não foi ativado pelo desenvolvedor do app.');
+  let r;
+  try { r = await fetch(CFG_LOJA.ROBO_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) }); }
+  catch (e) { throw new Error('Sem conexão com a internet. Verifique e tente de novo.'); }
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error('O servidor do app respondeu de um jeito inesperado (' + r.status + '). Tente de novo em instantes.'); }
+  if (!j.ok) throw new Error(j.erro === 'Ação desconhecida.' ? 'O robô do app está desatualizado. Peça ao desenvolvedor para publicá-lo de novo.' : (j.erro || 'Erro no servidor do app.'));
+  return j.r;
+}
+async function proxyFetch_(url, opt) {
+  const corpo = { acao: 'p', sessao: SENHA.sessao, url: url, metodo: (opt.method || 'GET').toUpperCase() };
+  if (opt.json !== undefined) { corpo.corpo = JSON.stringify(opt.json); corpo.ct = 'application/json'; }
+  else if (typeof FormData !== 'undefined' && opt.body instanceof FormData) {
+    const meta = JSON.parse(await opt.body.get('metadata').text()), arq = opt.body.get('file');
+    corpo.upload = { meta: meta, mime: arq.type || 'application/octet-stream', b64: await blobB64_(arq) };
+  } else if (typeof opt.body === 'string') { corpo.corpo = opt.body; corpo.ct = (opt.headers || {})['Content-Type'] || 'text/plain'; }
+  const r = await roboPost_(corpo);
+  if (r.s >= 400) {
+    let msg = r.s + '';
+    try { const j = JSON.parse(r.t); msg = (j.error && (j.error.message || j.error)) || msg; } catch (e) { }
+    if (r.s === 403 || r.s === 404) msg = 'Sem acesso a este arquivo no Google Drive (' + msg + ').';
+    throw new Error(msg);
+  }
+  if (opt.bruto) return new Response(r.b64 != null ? b64ParaBytes_(r.b64) : (r.t || ''), { status: 200, headers: { 'content-type': r.ct || 'application/octet-stream' } });
+  if (/json/.test(r.ct || '')) return JSON.parse(r.t || '{}');
+  return r.t || '';
+}
+/** Entra com o código da empresa + usuário + senha e abre a empresa. */
+async function entrarComSenha_(codigo, usuario, senha) {
+  const r = await roboPost_({ acao: 'senhaEntrar', codigo: codigo, usuario: usuario, senha: senha });
+  SENHA = { sessao: r.sessao, empresaId: r.empresaId, raiz: r.raiz, codigo: r.codigo, usuario: r.usuario, empresa: r.empresa, exp: Date.now() + 11.5 * 3600000 };
+  await retomarSenha_();
+  return SENHA;
+}
+/** Abre a empresa com a sessão de senha já existente (ao entrar ou ao reabrir o app). */
+async function retomarSenha_() {
+  EMP.id = SENHA.empresaId; EMP.cfg = null; EMP.dono = '';
+  await carregarEstruturaPlanilha_();
+  SESSAO.ok = true; SESSAO.usuario = Object.assign({}, SENHA.usuario, { senha: true });
+}
+function sairSenha_() { SENHA = null; SESSAO.ok = false; SESSAO.usuario = null; EMP.id = ''; EMP.cfg = null; }
 
 async function contaGoogle_() {
   const u = await gfetch(API.USERINFO);
@@ -213,6 +264,8 @@ async function setConfigs_(obj) {
 /* ---------------- Colaboradores ---------------- */
 async function lerFuncionariosAsync_() {
   const v = await lerAba_(ABA.FUNC);
+  // Planilha de versão anterior: completa o cabeçalho com as colunas novas (autorização etc.)
+  if (v[0] && v[0].length < CAB_FUNC.length && String(v[0][0]).trim() === CAB_FUNC[0]) { try { await gravarCabecalho_(ABA.FUNC); } catch (e) { } }
   const lista = [];
   const correcoes = [];
   v.slice(1).forEach((r0, i) => {
@@ -229,7 +282,8 @@ async function lerFuncionariosAsync_() {
       instagram: limparUsuario_(r[7]), facebook: limparUsuario_(r[8]), fotoId: extrairId_(r[9]),
       msgCustom: String(r[10] || '').trim(), ativo: !/^(n|nao|não|false|0|inativo)$/i.test(String(r[11]).trim()),
       fotoMini: /^data:image\//.test(String(r[12])) ? String(r[12]) : '',
-      sexo: normalizarSexo_(r[13]), modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : ''
+      sexo: normalizarSexo_(r[13]), modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : '',
+      autImagem: normalizarAut_(r[15]), autDivulga: normalizarAut_(r[16]), autData: (parseData_(r[17]) || {}).iso || ''
     });
   });
   if (correcoes.length) { try { await gravarCelulas_(correcoes); } catch (e) { } }
@@ -245,7 +299,8 @@ function resumo_(f) {
     id: f.id, nome: f.nome, apelido: f.apelido, nascimento: f.nascimento, diaMes: f.diaMes,
     cargo: f.cargo, setor: f.setor, whatsapp: f.whatsapp, whatsappNorm: normalizarFone_(f.whatsapp),
     instagram: f.instagram, facebook: f.facebook, temFoto: !!f.fotoId, fotoMini: f.fotoMini,
-    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f)
+    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f),
+    autImagem: f.autImagem || '', autDivulga: f.autDivulga || '', autData: f.autData || ''
   };
 }
 async function lerMensagensAsync_() {
@@ -355,7 +410,7 @@ async function gerarCartaoAsync_(f, cfg, quando) {
     frase: cfg.FRASE_CARTAO || '', empresa: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '',
     data: (cfg.EMPRESA_CIDADE ? cfg.EMPRESA_CIDADE + ', ' : '') + (quando ? quando.getDate() + ' de ' + MESES[quando.getMonth()] + ' de ' + quando.getFullYear() : dataExtenso_()),
     nome: nomeCartao_(f), cargo: f.cargo || f.setor || '',
-    foto: await baixarDataUrl_(f.fotoId), logo: await baixarDataUrl_(cfg.LOGO_ID)
+    foto: f.autImagem === 'NAO' ? null : await baixarDataUrl_(f.fotoId), logo: await baixarDataUrl_(cfg.LOGO_ID)
   });
   return { dataUrl: dataUrl, nome: 'cartao_' + hojePartes_().map(pad_).join('') + '_' + f.id + '.jpg' };
 }
@@ -477,9 +532,16 @@ SERV.api_salvarFuncionario = async function (t, d, fotoDataUrl, fotoMini, remove
   const linha = [id, String(d.nome).trim(), String(d.apelido || '').trim(), p[2] + '/' + p[1] + '/' + p[0],
     String(d.cargo || '').trim(), String(d.setor || '').trim(), String(d.whatsapp || '').trim(),
     String(d.instagram || '').trim(), String(d.facebook || '').trim(), fotoId, String(d.msgCustom || '').trim(),
-    d.ativo === false ? 'NAO' : 'SIM', mini, normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : ''];
+    d.ativo === false ? 'NAO' : 'SIM', mini, normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : '',
+    normalizarAut_(d.autImagem), normalizarAut_(d.autDivulga), d.autData ? String(d.autData).split('-').reverse().join('/') : ''];
   if (atual) await gravarLinha_(ABA.FUNC, atual.linha, linha); else await anexar_(ABA.FUNC, linha);
   return { ok: true, id: id };
+};
+
+SERV.api_dadosTermo = async function () {
+  exigir_();
+  const cfg = await getConfigAsync_();
+  return dadosTermo_(cfg, await baixarDataUrl_(cfg.LOGO_ID));
 };
 
 SERV.api_salvarFoto = async function (t, id, fotoDataUrl, fotoMini) {
@@ -637,7 +699,49 @@ SERV.api_restaurarCopia = async function (t, id) {
 /* ---------- Usuários (por e-mail) ---------- */
 SERV.api_listarUsuarios = async function () {
   const eu = exigir_(true);
-  return (await lerUsuariosAsync_()).map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo, eu: u.usuario === eu.usuario, semPin: !u.hash }));
+  return (await lerUsuariosAsync_()).map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo, eu: u.usuario === eu.usuario,
+    tipo: ehLoginSenha_(u.usuario) ? 'senha' : 'google', semPin: !u.hash }));
+};
+function ehLoginSenha_(u) { return String(u || '').indexOf('@') < 0; }
+function validarLogin_(u) { if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw new Error('Usuário: de 3 a 30 letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços nem acentos.'); }
+function validarSenhaApp_(s) { if (String(s || '').length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.'); }
+
+/* Acesso com usuário e senha: ligar, desligar e ver o código da empresa */
+SERV.api_senhaStatus = async function () {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  return { ativo: !!cfg.SENHA_CODIGO, codigo: cfg.SENHA_CODIGO || '', link: cfg.SENHA_CODIGO ? linkEquipe_(cfg.SENHA_CODIGO) : '', robo: !!CFG_LOJA.ROBO_URL, conta: CFG_LOJA.DEV_EMAIL || '', podeMudar: !modoSenha_() };
+};
+function linkEquipe_(codigo) { return location.origin + location.pathname + '#equipe=' + codigo; }
+SERV.api_senhaAtivar = async function () {
+  exigir_(true);
+  if (modoSenha_()) throw new Error('Para ligar este acesso, entre com a conta Google do administrador.');
+  if (!CFG_LOJA.ROBO_URL) throw new Error('O robô do app ainda não foi publicado pelo desenvolvedor.');
+  const cfg = await getConfigAsync_();
+  if (!cfg.PASTA_RAIZ_ID) throw new Error('Pasta da empresa não encontrada.');
+  const dev = String(CFG_LOJA.DEV_EMAIL || '').toLowerCase();
+  if (dev && dev !== String(G.email || '').toLowerCase()) await compartilhar_(cfg.PASTA_RAIZ_ID, dev, false);
+  const r = await roboChamar_('senhaAtivar', { raiz: cfg.PASTA_RAIZ_ID, nome: cfg.INSTITUICAO || '' });
+  await setConfigs_({ SENHA_CODIGO: r.codigo });
+  return { ativo: true, codigo: r.codigo, link: linkEquipe_(r.codigo) };
+};
+SERV.api_senhaDesativar = async function () {
+  exigir_(true);
+  if (modoSenha_()) throw new Error('Para desligar este acesso, entre com a conta Google do administrador.');
+  await roboChamar_('senhaDesativar');
+  const cfg = await getConfigAsync_();
+  await setConfigs_({ SENHA_CODIGO: '' });
+  const dev = String(CFG_LOJA.DEV_EMAIL || '').toLowerCase();
+  const naEquipe = (await lerUsuariosAsync_()).some(u => u.usuario === dev);
+  if (dev && !naEquipe && dev !== String(G.email || '').toLowerCase()) await descompartilhar_(cfg.PASTA_RAIZ_ID, dev);
+  return { ativo: false };
+};
+/** Define (cria ou troca) a senha de alguém da equipe que entra com usuário e senha. */
+SERV.api_definirSenhaUsuario = async function (t, usuario, senha) {
+  exigir_(true);
+  validarSenhaApp_(senha);
+  await roboChamar_('senhaDefinir', { usuario: usuario, senha: senha });
+  return { ok: true };
 };
 
 function sobraAdmin_(lista, alterado, perfil, ativo, excluir) {
@@ -647,6 +751,9 @@ function sobraAdmin_(lista, alterado, perfil, ativo, excluir) {
 SERV.api_salvarUsuario = async function (t, d) {
   const eu = exigir_(true);
   const email = String(d.usuario || '').trim().toLowerCase();
+  const senhaTipo = d.tipo === 'senha' || (d.editando && ehLoginSenha_(email));
+  if (senhaTipo) return salvarUsuarioSenha_(eu, email, d);
+  if (modoSenha_()) throw new Error('Quem entrou com usuário e senha só pode criar contas do tipo usuário e senha.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Informe um e-mail válido (a conta Google da pessoa).');
   const perfil = d.perfil === 'ADMIN' ? 'ADMIN' : 'OPERADOR', ativo = d.ativo !== false;
   const nome = String(d.nome || '').trim() || email;
@@ -670,6 +777,30 @@ SERV.api_salvarUsuario = async function (t, d) {
   return { ok: true, acao: 'criado', aviso: aviso };
 };
 
+async function salvarUsuarioSenha_(eu, login, d) {
+  validarLogin_(login);
+  const perfil = d.perfil === 'ADMIN' ? 'ADMIN' : 'OPERADOR', ativo = d.ativo !== false;
+  const nome = String(d.nome || '').trim() || login;
+  const cfg = await getConfigAsync_();
+  if (!cfg.SENHA_CODIGO) throw new Error('Ligue primeiro o "Acesso com usuário e senha" (no alto desta tela).');
+  const lista = await lerUsuariosAsync_();
+  const u = lista.find(x => x.usuario === login);
+  if (u && !d.editando) throw new Error('Já existe alguém com o usuário "' + login + '". Escolha outro.');
+  if (!u && d.editando) throw new Error('Usuário não encontrado. Atualize a tela.');
+  if (u) {
+    if (u.usuario === eu.usuario && (perfil !== 'ADMIN' || !ativo)) throw new Error('Você não pode tirar o seu próprio acesso de administrador nem se desativar.');
+    if (!sobraAdmin_(lista, u.usuario, perfil, ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+    await gravarCelulas_([{ aba: ABA.USR, a1: 'B' + u.linha, valor: nome }, { aba: ABA.USR, a1: 'C' + u.linha, valor: perfil }, { aba: ABA.USR, a1: 'D' + u.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+    if (d.senha) { validarSenhaApp_(d.senha); await roboChamar_('senhaDefinir', { usuario: login, senha: d.senha }); }
+    return { ok: true, acao: 'alterado' };
+  }
+  validarSenhaApp_(d.senha);
+  await anexar_(ABA.USR, [login, nome, perfil, ativo ? 'SIM' : 'NAO', '', '', agoraTexto_(), '']);
+  try { await roboChamar_('senhaDefinir', { usuario: login, senha: d.senha }); }
+  catch (e) { const l = (await lerUsuariosAsync_()).find(x => x.usuario === login); if (l) await excluirLinha_(ABA.USR, l.linha); throw e; }
+  return { ok: true, acao: 'criado', codigo: cfg.SENHA_CODIGO, link: linkEquipe_(cfg.SENHA_CODIGO) };
+}
+
 SERV.api_redefinirSenha = async function (t, email) { // redefine o PIN: a pessoa cria um novo no próximo acesso
   exigir_(true);
   const u = (await lerUsuariosAsync_()).find(x => x.usuario === email);
@@ -686,6 +817,7 @@ SERV.api_alternarUsuario = async function (t, email, ativo) {
   if (u.usuario === eu.usuario && !ativo) throw new Error('Você não pode desativar o próprio usuário.');
   if (!sobraAdmin_(lista, u.usuario, u.perfil, !!ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
   await gravarCelulas_([{ aba: ABA.USR, a1: 'D' + u.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+  if (ehLoginSenha_(email)) return { ok: true };
   const cfg = await getConfigAsync_();
   if (ativo) await compartilhar_(cfg.PASTA_RAIZ_ID, email, false).catch(() => { }); else await descompartilhar_(cfg.PASTA_RAIZ_ID, email);
   return { ok: true };
@@ -699,6 +831,7 @@ SERV.api_excluirUsuario = async function (t, email) {
   if (!u) throw new Error('Usuário não encontrado.');
   if (!sobraAdmin_(lista, u.usuario, u.perfil, u.ativo, true)) throw new Error('É preciso ter pelo menos um administrador ativo.');
   await excluirLinha_(ABA.USR, u.linha);
+  if (ehLoginSenha_(email)) return { ok: true };
   const cfg = await getConfigAsync_();
   await descompartilhar_(cfg.PASTA_RAIZ_ID, email);
   return { ok: true };
@@ -822,8 +955,9 @@ async function criarPinPrimeiroAcesso_(pin) {
   return Object.assign(r, { usuario: SESSAO.usuario });
 }
 
-SERV.api_trocarSenha = async function (t, atual, novo) { // troca o próprio PIN
+SERV.api_trocarSenha = async function (t, atual, novo) { // troca o próprio PIN (ou a senha, para quem entrou com senha)
   const eu = exigir_();
+  if (modoSenha_()) { validarSenhaApp_(novo); await roboChamar_('senhaTrocar', { atual: atual, nova: novo }); return { ok: true }; }
   const u = (await lerUsuariosAsync_()).find(x => x.usuario === eu.usuario);
   if ((await hashPin_(atual, u.salt)) !== u.hash) throw new Error('PIN atual incorreto.');
   const r = await gravarPin_(u, novo);
@@ -899,6 +1033,7 @@ function fusoHorario_() { try { return Intl.DateTimeFormat().resolvedOptions().t
 
 async function roboChamar_(acao, dados) {
   if (!CFG_LOJA.ROBO_URL) throw new Error('O robô dos stories ainda não foi ativado pelo desenvolvedor do app.');
+  if (modoSenha_()) return roboPost_(Object.assign({ acao: acao, sessao: SENHA.sessao }, (EMP && EMP.id) ? { empresaId: EMP.id } : {}, dados || {}));
   await garantirToken();
   const corpo = Object.assign({ acao: acao, token: G.token }, (EMP && EMP.id) ? { empresaId: EMP.id } : {}, dados || {});
   let r;
@@ -922,7 +1057,7 @@ async function roboSincronizar_(forcar) {
     const [funcs, modelos] = await Promise.all([lerFuncionariosAsync_(), lerMensagensAsync_()]);
     const hoje0 = new Date(); hoje0.setHours(12, 0, 0, 0);
     const itens = [], cartoes = {};
-    for (const f of funcs.filter(x => x.ativo)) {
+    for (const f of funcs.filter(x => x.ativo && podeDivulgar_(x))) { // stories só de quem autorizou a divulgação
       const dias = diasAte_(f);
       if (dias == null || dias < 0 || dias > ROBO_DIAS) continue;
       const quando = new Date(hoje0); quando.setDate(quando.getDate() + dias);
@@ -960,7 +1095,7 @@ SERV.api_roboSalvar = async function (t, d) {
   exigir_(true);
   const cfg = await getConfigAsync_();
   d = d || {};
-  const dados = { ativo: !!d.ativo, hora: d.hora, tz: fusoHorario_(), igAtivo: !!d.igAtivo, waAtivo: !!d.waAtivo, avisarEmail: G.email, nome: cfg.INSTITUICAO || '' };
+  const dados = { ativo: !!d.ativo, hora: d.hora, tz: fusoHorario_(), igAtivo: !!d.igAtivo, waAtivo: !!d.waAtivo, avisarEmail: modoSenha_() ? '' : G.email, nome: cfg.INSTITUICAO || '' };
   if (d.igContaId) dados.igContaId = d.igContaId;
   dados.wa = d.waAtivo ? credenciaisWa_(cfg) : { provedor: '' };   // a chave do WhatsApp só vai para o robô se for usada
   const st = await roboChamar_('salvar', { dados: dados });

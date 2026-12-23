@@ -373,7 +373,12 @@ async function iniciar() {
 }
 
 async function recarregarDados() {
-  try { DADOS = await run('api_inicio'); renderProximos(); } catch (e) { }
+  try {
+    const marca = d => (d && d.hoje || []).map(f => [f.id, f.autImagem, f.autDivulga, f.temFoto, f.sexo, f.modelo].join('|')).join(',');
+    const antes = marca(DADOS);
+    DADOS = await run('api_inicio'); renderProximos();
+    if (marca(DADOS) !== antes) renderHoje(); // alguém de hoje entrou, saiu ou mudou: atualiza a tela Hoje
+  } catch (e) { }
 }
 
 function minhaConta() {
@@ -424,6 +429,9 @@ function renderHoje() {
       const modeloTxt = f.modelo ? 'Modelo ' + f.modelo + ' – ' + NOMES_MODELOS[f.modelo] : 'Modelo padrão';
       const avisos = (!f.temFoto ? '<div class="aviso-linha"><i class="fa-solid fa-camera"></i><span><b>Sem foto.</b> O cartão sai com as iniciais.</span>' +
           '<button class="btn btn-sec btn-peq" data-acao="foto"><i class="fa-solid fa-plus"></i> Adicionar foto</button></div>' : '') +
+        (f.autDivulga !== 'SIM' ? '<div class="aviso-linha aviso-aut"><i class="fa-solid fa-file-signature"></i><span><b>' + (f.autDivulga === 'NAO' ? 'Não autorizou a divulgação.' : 'Autorização de divulgação pendente.') +
+          '</b> Envie só no WhatsApp dele(a). O grupo automático e os stories ficam de fora.</span>' +
+          '<button class="btn btn-sec btn-peq" data-acao="editar"><i class="fa-solid fa-pen"></i> Cadastro</button></div>' : '') +
         (!f.sexo ? '<div class="aviso-linha"><i class="fa-solid fa-venus-mars"></i><span><b>Sexo não informado.</b> Escolha para usar as cores e o "querida/querido" certos:</span>' +
           '<span class="sexo-rapido"><button class="btn btn-sec btn-peq" data-sexo="F">Feminino</button><button class="btn btn-sec btn-peq" data-sexo="M">Masculino</button></span></div>' : '');
       return '<div class="aniv" data-id="' + esc(f.id) + '">' +
@@ -523,6 +531,8 @@ async function acao(id, tipo, btn, el) {
   if (!c) return toast('Aguarde o cartão terminar de ser gerado.');
   if (tipo === 'baixar') return baixar(c);
   if (tipo === 'ampliar') return ampliarCartao(id);
+  if ((tipo === 'grupo' || tipo === 'tudo') && f.autDivulga !== 'SIM' &&
+    !await confirmar('Publicar no grupo mesmo assim?', f.nome + (f.autDivulga === 'NAO' ? ' NÃO autorizou' : ' ainda não tem registrada') + ' a autorização para divulgar o nome e o aniversário. O recomendado é enviar só no WhatsApp dele(a).', 'Publicar mesmo assim', true)) return;
 
   // ---------- Envio pela API (1 clique) ----------
   if (DADOS.apiAtiva && (tipo === 'tudo' || tipo === 'whats' || tipo === 'grupo')) {
@@ -952,13 +962,14 @@ function filtrar(f) {
   if (FILTRO === 'inativos') return !f.ativo;
   if (FILTRO === 'incompletos') return f.ativo && f.pendencias.length;
   if (FILTRO === 'semfoto') return f.ativo && !f.temFoto;
+  if (FILTRO === 'semaut') return f.ativo && f.autDivulga !== 'SIM';
   return true;
 }
 
 function renderEquipe() {
   const ativos = EQUIPE.filter(f => f.ativo);
   const incompletos = ativos.filter(f => f.pendencias.length);
-  const cont = { todos: EQUIPE.length, ativos: ativos.length, inativos: EQUIPE.length - ativos.length, incompletos: incompletos.length, semfoto: ativos.filter(f => !f.temFoto).length };
+  const cont = { todos: EQUIPE.length, ativos: ativos.length, inativos: EQUIPE.length - ativos.length, incompletos: incompletos.length, semfoto: ativos.filter(f => !f.temFoto).length, semaut: ativos.filter(f => f.autDivulga !== 'SIM').length };
   document.querySelectorAll('#filtros button').forEach(b => {
     b.innerHTML = b.textContent.replace(/\s*\d+$/, '') + '<span class="n">' + cont[b.dataset.f] + '</span>';
   });
@@ -975,13 +986,15 @@ function renderEquipe() {
     $('#listaEquipe').querySelector('[data-novo-aniv]').onclick = () => editarFuncionario(null);
     return;
   }
-  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data', sexo: '⚥ sem sexo' };
+  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data', sexo: '⚥ sem sexo', 'autorização': '📝 sem autorização' };
   $('#listaEquipe').innerHTML = l.length ? l.map(f =>
     '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '" title="Clique para alterar">' + avatar(f) +
     '<div class="info"><b>' + esc(f.nome) + '</b><small>🎂 ' + esc(f.diaMes || 'sem data') + (f.cargo || f.setor ? ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) : '') + '</small>' +
     (f.ativo && f.pendencias.length ? '<div>' + f.pendencias.map(p => '<span class="pend">' + (nomesPend[p] || p) + '</span>').join('') + '</div>' : '') +
     (f.ativo ? '' : '<div><span class="pend" style="background:#EEE;color:#777">desativado</span></div>') +
+    (f.ativo && (f.autImagem === 'NAO' || f.autDivulga === 'NAO') ? '<div>' + (f.autImagem === 'NAO' ? '<span class="pend pend-nao">🚫 sem uso de imagem</span>' : '') + (f.autDivulga === 'NAO' ? '<span class="pend pend-nao">🚫 não divulgar</span>' : '') + '</div>' : '') +
     '<div class="linha-acoes"><button type="button" class="btn btn-sec btn-peq" data-ed><i class="fa-solid fa-pen"></i> Editar</button>' +
+    '<button type="button" class="btn btn-termo btn-peq" data-termo title="Gerar o termo de autorização de imagem em PDF"><i class="fa-solid fa-file-pdf"></i> Termo</button>' +
     '<button type="button" class="btn btn-perigo btn-peq" data-ex><i class="fa-solid fa-trash"></i> Excluir</button></div></div>' +
     '<div><label class="sw" title="' + (f.ativo ? 'Ativo: clique para desativar' : 'Desativado: clique para ativar') + '"><input type="checkbox" data-sw="' + esc(f.id) + '"' + (f.ativo ? ' checked' : '') + '><span></span></label>' +
     '<div class="sw-rot">' + (f.ativo ? 'Ativo' : 'Inativo') + '</div></div></div>').join('')
@@ -991,6 +1004,7 @@ function renderEquipe() {
     if (e.target.closest('.sw')) return;
     const f = EQUIPE.find(x => x.id === el.dataset.id);
     if (e.target.closest('[data-ex]')) return excluirFuncionario(f, e.target.closest('[data-ex]'));
+    if (e.target.closest('[data-termo]')) return gerarTermoPDF(f, e.target.closest('[data-termo]'));
     editarFuncionario(f);
   });
   $('#listaEquipe').querySelectorAll('[data-sw]').forEach(sw => sw.onchange = () => alternarAtivo(sw.dataset.sw, sw.checked, sw));
@@ -1080,7 +1094,165 @@ function formColaborador(f) {
     '<h4 class="sec">Opções</h4>' +
     '<label for="fMsg">Mensagem personalizada</label><textarea id="fMsg" placeholder="Opcional. Se preencher, esta pessoa recebe ESTA mensagem no lugar da padrão. Pode usar {primeiro_nome}, {cargo}…">' + esc(f.msgCustom) + '</textarea>' +
     '<div class="switch-linha"><span><b>Ativo</b><br><small class="sub">Desative quando a pessoa sair da empresa.</small></span>' +
-    '<label class="sw"><input type="checkbox" id="fAtivo"' + (f.ativo !== false ? ' checked' : '') + '><span></span></label></div>';
+    '<label class="sw"><input type="checkbox" id="fAtivo"' + (f.ativo !== false ? ' checked' : '') + '><span></span></label></div>' +
+    '<h4 class="sec" id="secAut"><i class="fa-solid fa-file-signature"></i> Autorização de imagem e divulgação</h4>' +
+    '<div class="caixa-aut">' +
+    '<p class="campo-dica" style="margin-top:0">Gere o termo, peça para a pessoa marcar as opções e assinar, e registre aqui o que ela escolheu. ' +
+    'Sem a divulgação autorizada, a pessoa <b>não entra</b> no grupo automático nem nos stories.</p>' +
+    '<div class="grade2">' + selAut_('fAutImg', '<i class="fa-solid fa-camera"></i> Uso da imagem (foto)', f.autImagem, 'Com "Não autorizou", o cartão sai sem a foto.') +
+    selAut_('fAutDiv', '<i class="fa-solid fa-bullhorn"></i> Divulgar nome e aniversário', f.autDivulga, 'Grupo, stories e redes sociais da empresa.') + '</div>' +
+    '<div class="grade2"><div><label for="fAutData">Data da assinatura</label><input id="fAutData" type="date" value="' + esc(f.autData || '') + '">' +
+    '<div class="campo-dica">Preenchida sozinha ao registrar a escolha.</div></div>' +
+    '<div style="display:flex;align-items:flex-start;padding-top:22px"><button type="button" class="btn btn-termo" id="fTermo"><i class="fa-solid fa-file-pdf"></i> Gerar termo em PDF</button></div></div>' +
+    '</div>';
+}
+function selAut_(id, rot, val, dica) {
+  return '<div><label for="' + id + '">' + rot + '</label><select id="' + id + '" class="sel-aut">' +
+    [['', '⏳ Pendente'], ['SIM', '✅ Autorizou'], ['NAO', '🚫 Não autorizou']].map(o => '<option value="' + o[0] + '"' + ((val || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select><div class="campo-dica">' + dica + '</div></div>';
+}
+
+/* ===================== Termo de autorização (PDF) ===================== */
+function carregarJsPDF_() {
+  if (window.jspdf) return Promise.resolve(window.jspdf);
+  if (carregarJsPDF_.p) return carregarJsPDF_.p;
+  const fontes = [window.JSPDF_LOCAL, 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'].filter(Boolean);
+  carregarJsPDF_.p = new Promise((ok, falha) => {
+    const tentar = i => {
+      if (i >= fontes.length) { carregarJsPDF_.p = null; return falha(new Error('Não consegui carregar o gerador de PDF. Confira a internet e tente de novo.')); }
+      const s = document.createElement('script'); s.src = fontes[i];
+      s.onload = () => window.jspdf ? ok(window.jspdf) : tentar(i + 1);
+      s.onerror = () => { s.remove(); tentar(i + 1); };
+      document.head.appendChild(s);
+    };
+    tentar(0);
+  });
+  return carregarJsPDF_.p;
+}
+function nomeArquivo_(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, ''); }
+
+/** Gera o PDF do termo de autorização de uso de imagem e divulgação de uma pessoa. */
+async function gerarTermoPDF(f, btn) {
+  if (!f || !String(f.nome || '').trim()) return toast('Preencha o nome da pessoa antes de gerar o termo.', 'aviso');
+  const fazer = async () => {
+    try {
+      const [lib, emp] = await Promise.all([carregarJsPDF_(), run('api_dadosTermo')]);
+      const doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
+      const M = 20, W = 210 - 2 * M, ALT = 297;
+      let y = 18;
+      const cor = [30, 30, 40], cinza = [110, 110, 120];
+      // Cabeçalho da empresa
+      let xTxt = M;
+      const fmt = /^data:image\/(png|jpe?g)/i.exec(emp.logo || '');
+      if (fmt) {
+        try {
+          const p = doc.getImageProperties(emp.logo), h = 18, w = Math.min(36, h * p.width / p.height);
+          doc.addImage(emp.logo, fmt[1].toUpperCase().replace('JPG', 'JPEG'), M, y - 2, w, w * p.height / p.width);
+          xTxt = M + w + 5;
+        } catch (e) { }
+      }
+      doc.setTextColor.apply(doc, cor); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5);
+      doc.text(emp.nome || 'Nome da empresa / instituição', xTxt, y + 3, { maxWidth: 210 - M - xTxt });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, cinza);
+      const linhaEmp = [emp.cnpj ? 'CNPJ ' + emp.cnpj : '', emp.endereco, emp.cidade].filter(Boolean).join(' · ');
+      if (linhaEmp) doc.text(linhaEmp, xTxt, y + 8, { maxWidth: 210 - M - xTxt });
+      const contato = [emp.telefone, emp.email].filter(Boolean).join(' · ');
+      if (contato) doc.text(contato, xTxt, y + 12, { maxWidth: 210 - M - xTxt });
+      y += 22;
+      doc.setDrawColor(200, 200, 210); doc.line(M, y, 210 - M, y); y += 10;
+
+      doc.setTextColor.apply(doc, cor); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5);
+      doc.text('TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM', 105, y, { align: 'center' }); y += 5.5;
+      doc.text('E DE DIVULGAÇÃO DE ANIVERSÁRIO', 105, y, { align: 'center' }); y += 10;
+
+      const par = (t, o) => {
+        o = o || {};
+        doc.setFont('helvetica', o.negrito ? 'bold' : 'normal'); doc.setFontSize(o.tam || 10);
+        const linhas = doc.splitTextToSize(t, W - (o.recuo || 0));
+        const h = linhas.length * (o.tam || 10) * 0.43;
+        if (y + h > ALT - 22) { doc.addPage(); y = 22; }
+        doc.text(linhas, M + (o.recuo || 0), y, { align: o.alinhar || 'justify', maxWidth: W - (o.recuo || 0), lineHeightFactor: 1.22 });
+        y += h + (o.depois == null ? 3.5 : o.depois);
+      };
+      // Identificação
+      const ident = [
+        ['Nome', f.nome],
+        ['CPF', ''], ['RG', ''],
+        ['Cargo / função', f.cargo || ''], ['Setor', f.setor || '']
+      ];
+      doc.setFontSize(10);
+      const campoLinha = (rot, val, x, larg) => {
+        doc.setFont('helvetica', 'bold'); doc.text(rot + ':', x, y);
+        const xv = x + doc.getTextWidth(rot + ': ') + 1;
+        doc.setFont('helvetica', 'normal');
+        if (val) doc.text(String(val), xv, y, { maxWidth: x + larg - xv });
+        else { doc.setDrawColor(150, 150, 160); doc.line(xv, y + 0.8, x + larg, y + 0.8); }
+      };
+      campoLinha(ident[0][0], ident[0][1], M, W); y += 8;
+      campoLinha('CPF', '', M, W / 2 - 4); campoLinha('RG', '', M + W / 2 + 4, W / 2 - 4); y += 8;
+      campoLinha('Cargo / função', ident[3][1], M, W / 2 - 4); campoLinha('Setor', ident[4][1], M + W / 2 + 4, W / 2 - 4); y += 10;
+
+      const qualif = [emp.cnpj ? 'inscrita no CNPJ sob o nº ' + emp.cnpj : '', emp.endereco ? 'com sede em ' + emp.endereco + (emp.cidade ? ', ' + emp.cidade : '') : ''].filter(Boolean).join(', ');
+      par('Pelo presente termo, eu, acima identificado(a), na condição de colaborador(a) / servidor(a) de ' + (emp.nome || 'esta instituição') +
+        (qualif ? ', ' + qualif : '') + ', declaro que fui informado(a) sobre a finalidade deste documento e manifesto, de forma livre, informada e inequívoca, ' +
+        'a minha decisão sobre o uso da minha imagem e do meu nome nas homenagens de aniversário da instituição, conforme as opções que assinalo abaixo:');
+
+      const canais = ['cartões de felicitação'].concat(emp.temGrupo ? ['grupo de WhatsApp da equipe'] : [], ['stories e status de WhatsApp e Instagram'],
+        emp.redes.length ? ['redes sociais e canais oficiais (' + emp.redes.join(', ') + ')'] : ['redes sociais e canais oficiais da instituição']);
+      const opcao = (n, titulo, desc) => {
+        const yi = y;
+        doc.setFillColor(246, 244, 251); doc.setDrawColor(220, 214, 236);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+        const linhasD = doc.splitTextToSize(desc, W - 12);
+        const h = 9 + linhasD.length * 4.1 + 10;
+        if (y + h > ALT - 22) { doc.addPage(); y = 22; }
+        doc.roundedRect(M, y - 5, W, h, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(n + '. ' + titulo, M + 5, y + 0.5);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(linhasD, M + 5, y + 5.5, { lineHeightFactor: 1.2 });
+        const yb = y + 5.5 + linhasD.length * 4.1 + 2.5;
+        doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+        [['AUTORIZO', M + 5], ['NÃO AUTORIZO', M + 60]].forEach(o => { doc.setDrawColor(60, 60, 70); doc.rect(o[1], yb - 3.6, 4.2, 4.2); doc.text(o[0], o[1] + 6.5, yb); });
+        y = yi + h + 2;
+      };
+      opcao(1, 'USO DA MINHA IMAGEM (FOTOGRAFIA)', 'Uso da minha foto nos cartões de aniversário produzidos pela instituição.');
+      opcao(2, 'DIVULGAÇÃO DO MEU NOME E DO MEU ANIVERSÁRIO', 'Divulgação do meu nome, cargo/setor e do dia e mês do meu aniversário em: ' + canais.join('; ') + '.');
+      y += 2;
+      par('Declaro estar ciente de que:', { negrito: true, depois: 2 });
+      [
+        'a autorização é gratuita, sem qualquer remuneração, e se destina exclusivamente às homenagens de aniversário, sem finalidade comercial;',
+        'não serão divulgados o meu ano de nascimento, a minha idade, documentos, endereço ou telefone;',
+        'os dados são tratados conforme a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018), com base no meu consentimento (art. 7º, I), em respeito ao direito à imagem (art. 5º, X, da Constituição Federal e art. 20 do Código Civil);',
+        'esta autorização vale enquanto durar o meu vínculo com a instituição e pode ser revogada a qualquer momento, por pedido ao setor responsável, sem efeito sobre as publicações feitas antes do pedido;',
+        'posso, a qualquer tempo, pedir acesso, correção ou exclusão dos meus dados (art. 18 da LGPD).'
+      ].forEach((t, i) => par(String.fromCharCode(97 + i) + ') ' + t, { tam: 9.3, recuo: 3, depois: 1.6 }));
+
+      y += 6;
+      if (y > ALT - 48) { doc.addPage(); y = 30; }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      doc.text((emp.cidade || '____________________') + ', ______ de ____________________ de ________.', M, y);
+      y += 17;
+      doc.setDrawColor(60, 60, 70); doc.line(105 - 45, y, 105 + 45, y);
+      doc.setFont('helvetica', 'bold'); doc.text(f.nome, 105, y + 5, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, cinza);
+      doc.text('Assinatura do(a) colaborador(a) / servidor(a)', 105, y + 9.5, { align: 'center' });
+
+      const hoje = new Date().toLocaleDateString('pt-BR');
+      const n = doc.getNumberOfPages();
+      for (let i = 1; i <= n; i++) {
+        doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(150, 150, 160);
+        doc.text('Via da instituição: arquivar junto aos documentos da pessoa. Gerado pelo app Confete em ' + hoje + (n > 1 ? ' · página ' + i + ' de ' + n : '') + '.', 105, ALT - 10, { align: 'center' });
+      }
+      const nomeArq = 'Termo-de-autorizacao-' + nomeArquivo_(f.nome) + '.pdf';
+      doc.save(nomeArq);
+      if (typeof SERV === 'undefined') { // versão Apps Script: alguns navegadores bloqueiam o download direto, então oferece abrir o PDF
+        const url = String(doc.output('bloburl'));
+        abrirModal('Termo pronto', '<p>O termo de <b>' + esc(f.nome) + '</b> foi gerado. Se o download não começou, toque abaixo para abrir o PDF e imprimir.</p>' +
+          '<a class="btn btn-prim" style="width:100%;text-align:center" href="' + url + '" target="_blank" rel="noopener" download="' + nomeArq + '"><i class="fa-solid fa-file-pdf"></i> Abrir o PDF</a>');
+      }
+      toast('Termo de ' + f.nome.split(' ')[0] + ' gerado (' + nomeArq + '). Imprima, colha a assinatura e registre a escolha no cadastro.', 'ok');
+    } catch (e) { toast(msgErro(e), 'erro'); }
+  };
+  return btn ? ocupado(btn, fazer) : fazer();
 }
 
 function lerFormColaborador(f) {
@@ -1088,7 +1260,9 @@ function lerFormColaborador(f) {
     id: f.id || '', nome: $('#fNome').value.trim(), apelido: $('#fApelido').value, nascimento: $('#fNasc').value,
     cargo: $('#fCargo').value, setor: $('#fSetor').value, whatsapp: $('#fWhats').value,
     instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked,
-    sexo: $('#fSexo').value, modelo: $('#fModelo').value
+    sexo: $('#fSexo').value, modelo: $('#fModelo').value,
+    autImagem: $('#fAutImg') ? $('#fAutImg').value : (f.autImagem || ''), autDivulga: $('#fAutDiv') ? $('#fAutDiv').value : (f.autDivulga || ''),
+    autData: $('#fAutData') ? $('#fAutData').value : (f.autData || '')
   };
 }
 
@@ -1123,6 +1297,10 @@ function editarFuncionario(f, aposSalvar) {
   if (f.id && f.temFoto) run('api_foto', f.id).then(u => { if (u && !foto.foto && !foto.remover) up.mostrar(u); }).catch(() => { });
   setTimeout(() => (novo ? $('#fNome') : null) && $('#fNome').focus(), 80);
   $('#fCancelar').onclick = fecharModal;
+  $('#fTermo').onclick = e => gerarTermoPDF(lerFormColaborador(f), e.currentTarget);
+  ['#fAutImg', '#fAutDiv'].forEach(s => $(s).addEventListener('change', () => {
+    if ($(s).value && !$('#fAutData').value) { const h = new Date(); $('#fAutData').value = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0'); }
+  }));
 
   $('#fSalvar').onclick = e => {
     const d = lerFormColaborador(f);
@@ -1163,6 +1341,8 @@ function assistenteCompletar(ids) {
       '<button class="btn btn-prim" id="aSalvar" style="flex:1"><i class="fa-solid fa-check"></i> Salvar e próximo</button></div>');
     fotoUploader($('#fFotoBox'), f.fotoMini || '', v => foto = v);
     $('#aSair').onclick = () => { i = ids.length; passo(); };
+    $('#fTermo').onclick = e => gerarTermoPDF(lerFormColaborador(f), e.currentTarget);
+    ['#fAutImg', '#fAutDiv'].forEach(q => $(q).addEventListener('change', () => { if ($(q).value && !$('#fAutData').value) $('#fAutData').value = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }));
     $('#aPular').onclick = () => { i++; passo(); };
     $('#aSalvar').onclick = e => {
       const d = lerFormColaborador(f);

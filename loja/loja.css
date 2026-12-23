@@ -150,3 +150,34 @@ body.modo-entrada main { max-width: none; padding: 0; }
 .chip.aviso { background: #FFF3CD; color: #8A6500; }
 /* Marca no topo do app */
 .topo h1 .ico-marca { width: 26px; height: 26px; border-radius: 7px; vertical-align: -5px; margin-right: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+
+/* ===== Entrar com usuário e senha ===== */
+.ou { display: flex; align-items: center; gap: 10px; color: #A39BBF; font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; margin: 2px 0; }
+.ou::before, .ou::after { content: ''; flex: 1; height: 1px; background: #ECE6F5; }
+.btn-senha { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 13px 16px; border-radius: 14px; border: 1px solid #E4DCF3; background: #F7F3FE; color: #4C1D95; font: 600 .95rem 'Montserrat', sans-serif; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.btn-senha:hover { background: #EFE7FD; box-shadow: 0 2px 8px rgba(76,29,149,.12); }
+.campos-senha { text-align: left; }
+.campos-senha label { margin-top: 10px; }
+.campos-senha input { width: 100%; }
+#sCodigo { text-transform: uppercase; letter-spacing: .2em; font-weight: 700; }
+.senha-caixa { position: relative; }
+.senha-caixa input { padding-right: 44px; }
+.ver-senha { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: #7A7394; padding: 8px; cursor: pointer; }
+.caixa-senha { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.caixa-senha.on { background: #F0FDF4; border-color: #BBF7D0; }
+.caixa-senha > b i { color: #7C3AED; margin-right: 4px; }
+.caixa-senha .btn { margin-top: 8px; }
+.codigo-emp { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border: 1px dashed #86EFAC; border-radius: 10px; padding: 8px 12px; margin: 10px 0 4px; }
+.codigo-emp span { font-size: .75rem; color: #4B5563; }
+.codigo-emp strong { font-size: 1.25rem; letter-spacing: .22em; color: #14532D; }
+.tipo-acesso { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.tipo-acesso label { margin: 0; cursor: pointer; }
+.tipo-acesso input { position: absolute; opacity: 0; pointer-events: none; }
+.tipo-acesso span { display: flex; flex-direction: column; gap: 2px; border: 1px solid #E4DCF3; border-radius: 12px; padding: 10px 12px; height: 100%; }
+.tipo-acesso span i { color: #7C3AED; }
+.tipo-acesso span small { color: #7A7394; font-weight: 400; font-size: .72rem; }
+.tipo-acesso input:checked + span { border-color: #7C3AED; box-shadow: 0 0 0 3px #EDE9FE; background: #FBFAFF; }
+.dados-acesso { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 12px; padding: 10px 14px; display: grid; gap: 6px; }
+.dados-acesso div { display: flex; justify-content: space-between; gap: 10px; font-size: .85rem; }
+.dados-acesso span { color: #7A7394; }
+.dados-acesso b { word-break: break-all; text-align: right; }

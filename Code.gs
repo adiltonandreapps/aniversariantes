@@ -21,16 +21,17 @@
  * ============================================================
  */
 
-const VERSAO = '4.0';
+const VERSAO = '4.1';
 const ABA = { FUNC: 'Funcionarios', CFG: 'Config', MSG: 'Mensagens', LOG: 'Log', USR: 'Usuarios' };
 const CAB_FUNC = ['ID', 'Nome', 'Apelido', 'Nascimento', 'Cargo', 'Setor', 'WhatsApp',
-  'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini', 'Sexo', 'ModeloCartao'];
+  'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini', 'Sexo', 'ModeloCartao',
+  'AutorizaImagem', 'AutorizaDivulgacao', 'AutorizacaoData'];
 const CAB_LOG = ['DataHora', 'FuncionarioID', 'Nome', 'Canal', 'Destino', 'Status', 'Detalhe', 'Usuario'];
 const CAB_USR = ['Usuario', 'Nome', 'Perfil', 'Ativo', 'Hash', 'Salt', 'CriadoEm', 'UltimoAcesso'];
 const SENSIVEIS = ['API_TOKEN', 'API_CLIENT_TOKEN'];
 const CHAVES_EMPRESA = ['INSTITUICAO', 'EMPRESA_CNPJ', 'EMPRESA_ENDERECO', 'EMPRESA_CIDADE', 'EMPRESA_TELEFONE',
   'EMPRESA_EMAIL', 'EMPRESA_SITE', 'EMPRESA_INSTAGRAM', 'COR_PRIMARIA', 'COR_DESTAQUE'];
-const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BACKUP_ULTIMO', 'PASTA_BACKUPS_ID', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO', 'STORIES_AUTO'];
+const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BACKUP_ULTIMO', 'PASTA_BACKUPS_ID', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO', 'STORIES_AUTO', 'SENHA_CODIGO'];
 const SESSAO_SEG = 21600; // 6 horas (máximo do CacheService)
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -265,10 +266,13 @@ function formatarAbaFuncionarios_(f) {
     'SIM = recebe mensagens / NAO = desativado (ex.: saiu da empresa).',
     'Miniatura da foto (uso interno do app).',
     'F = feminino, M = masculino. Define as cores e o "querida/querido" do cartão. Vazio = cores da empresa.',
-    'Opcional: modelo de cartão só para esta pessoa (1 Polaroid, 2 Moderno, 3 Festa). Vazio = modelo padrão.'
+    'Opcional: modelo de cartão só para esta pessoa (1 Polaroid, 2 Moderno, 3 Festa). Vazio = modelo padrão.',
+    'Autorizou o uso da imagem (foto)? SIM, NAO ou vazio (pendente). Com NAO, o cartão sai sem a foto.',
+    'Autorizou divulgar nome e aniversário (grupo, stories e redes)? SIM, NAO ou vazio (pendente). Só com SIM entra nos envios automáticos.',
+    'Data em que o termo de autorização foi assinado (dd/mm/aaaa).'
   ];
   f.getRange(1, 1, 1, notas.length).setNotes([notas]);
-  const larguras = [90, 260, 120, 110, 170, 150, 140, 140, 140, 110, 260, 70, 60, 60, 110];
+  const larguras = [90, 260, 120, 110, 170, 150, 140, 140, 140, 110, 260, 70, 60, 60, 110, 120, 140, 120];
   larguras.forEach((w, i) => f.setColumnWidth(i + 1, w));
   f.getRange(2, 1, f.getMaxRows() - 1, 1).setFontColor('#9AA5BC');
 
@@ -277,6 +281,9 @@ function formatarAbaFuncionarios_(f) {
   f.getRange(2, 12, f.getMaxRows() - 1, 1).setDataValidation(regraAtivo);
   f.getRange(2, 14, f.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation()
     .requireValueInList(['F', 'M'], true).setAllowInvalid(true).setHelpText('F = feminino, M = masculino').build());
+  f.getRange(2, 16, f.getMaxRows() - 1, 2).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['SIM', 'NAO'], true).setAllowInvalid(true).setHelpText('SIM = autorizou, NAO = não autorizou, vazio = pendente').build());
+  f.getRange(2, 18, f.getMaxRows() - 1, 1).setNumberFormat('dd/mm/yyyy');
   f.getRange(2, 15, f.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation()
     .requireValueInList(['1', '2', '3'], true).setAllowInvalid(true).setHelpText('1 Polaroid, 2 Moderno, 3 Festa (vazio = padrão)').build());
   const regraData = SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(true)
@@ -605,7 +612,8 @@ function lerFuncionarios_() {
       ativo: !/^(n|nao|não|false|0|inativo)$/i.test(String(r[11]).trim()),
       fotoMini: /^data:image\//.test(String(r[12])) ? String(r[12]) : '',
       sexo: normalizarSexo_(r[13]),
-      modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : ''
+      modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : '',
+      autImagem: normalizarAut_(r[15]), autDivulga: normalizarAut_(r[16]), autData: dataAut_(r[17])
     };
   }).filter(f => f.id && f.nome);
 }
@@ -652,8 +660,21 @@ function pendencias_(f) {
   if (!f.cargo && !f.setor) p.push('cargo/setor');
   if (!f.dia) p.push('nascimento');
   if (!f.sexo) p.push('sexo');
+  if (!f.autImagem || !f.autDivulga) p.push('autorização');
   return p;
 }
+
+/** Autorização de uso de imagem / divulgação: 'SIM', 'NAO' ou '' (pendente). */
+function normalizarAut_(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  if (/^(s|sim|true|1|autoriz)/.test(s)) return 'SIM';
+  if (/^(n|nao|não|false|0)/.test(s)) return 'NAO';
+  return '';
+}
+/** Data da autorização no formato aaaa-mm-dd (ou vazio). */
+function dataAut_(v) { const d = parseData_(v); return d ? d.iso : ''; }
+/** Pode aparecer em publicações (grupo, stories, redes)? Só com a divulgação autorizada. */
+function podeDivulgar_(f) { return f.autDivulga === 'SIM'; }
 
 function normalizarSexo_(v) {
   const s = String(v || '').trim().toUpperCase();
@@ -673,7 +694,8 @@ function resumo_(f) {
     id: f.id, nome: f.nome, apelido: f.apelido, nascimento: f.nascimento, diaMes: f.diaMes,
     cargo: f.cargo, setor: f.setor, whatsapp: f.whatsapp, whatsappNorm: normalizarFone_(f.whatsapp),
     instagram: f.instagram, facebook: f.facebook, temFoto: !!f.fotoId, fotoMini: f.fotoMini,
-    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f)
+    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f),
+    autImagem: f.autImagem || '', autDivulga: f.autDivulga || '', autData: f.autData || ''
   };
 }
 
@@ -1078,7 +1100,7 @@ function gerarCartao_(f, cfg, forcar, sufixo) {
       img.setDescription(desc); img.setTitle(tit);
       return img;
     };
-    const foto = obterBlob_(f.fotoId);
+    const foto = f.autImagem === 'NAO' ? null : obterBlob_(f.fotoId); // sem autorização de imagem: cartão com as iniciais
 
     porTitulo('FOTO_FUNDO').forEach(el => { if (foto) trocarPorImagem(el, foto, true); else el.remove(); });
     porTitulo('FOTO').forEach(el => {
@@ -1234,7 +1256,9 @@ function processarDia_(forcar) {
             catch (e) { linhas.push('❌ ' + f.nome + ' – WhatsApp: ' + e.message); }
           } else linhas.push('⚠️ ' + f.nome + ' – sem WhatsApp cadastrado');
         }
-        if (cfg.ENVIAR_GRUPO === 'SIM' && cfg.GRUPO_WHATSAPP_ID && !jaEnviado_(log, f.id, 'GRUPO')) {
+        if (cfg.ENVIAR_GRUPO === 'SIM' && cfg.GRUPO_WHATSAPP_ID && !jaEnviado_(log, f.id, 'GRUPO') && !podeDivulgar_(f)) {
+          linhas.push('⏸️ ' + f.nome + ' – grupo não enviado: sem autorização de divulgação no cadastro');
+        } else if (cfg.ENVIAR_GRUPO === 'SIM' && cfg.GRUPO_WHATSAPP_ID && !jaEnviado_(log, f.id, 'GRUPO')) {
           Utilities.sleep(3000);
           try { enviarCanal_(f, 'GRUPO', montarMensagem_(f, 'GRUPO', cfg, modelos), img, cfg); linhas.push('✅ ' + f.nome + ' – grupo'); }
           catch (e) { linhas.push('❌ ' + f.nome + ' – grupo: ' + e.message); }
@@ -1526,7 +1550,8 @@ function api_salvarFuncionario(token, d, fotoDataUrl, fotoMini, removerFoto) {
     String(d.cargo || '').trim(), String(d.setor || '').trim(), String(d.whatsapp || '').trim(),
     String(d.instagram || '').trim(), String(d.facebook || '').trim(), fotoId,
     String(d.msgCustom || '').trim(), d.ativo === false ? 'NAO' : 'SIM', mini,
-    normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : ''];
+    normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : '',
+    normalizarAut_(d.autImagem), normalizarAut_(d.autDivulga), d.autData ? (q => new Date(q[0], q[1] - 1, q[2]))(String(d.autData).split('-').map(Number)) : ''];
 
   const nLinha = atual ? atual.linha : sh.getLastRow() + 1;
   sh.getRange(nLinha, 7).setNumberFormat('@');
@@ -1558,6 +1583,26 @@ function api_definirSexo(token, id, sexo) {
   const f = buscarFunc_(id);
   ss_().getSheetByName(ABA.FUNC).getRange(f.linha, 14).setValue(normalizarSexo_(sexo));
   return { ok: true };
+}
+
+/** Dados da empresa para o termo de autorização de imagem (PDF gerado no navegador). */
+function dadosTermo_(cfg, logo) {
+  const redes = [];
+  if (cfg.EMPRESA_INSTAGRAM) redes.push('Instagram ' + (/^@/.test(cfg.EMPRESA_INSTAGRAM) ? '' : '@') + String(cfg.EMPRESA_INSTAGRAM).replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/$/, ''));
+  if (cfg.EMPRESA_FACEBOOK) redes.push('Facebook');
+  if (cfg.EMPRESA_TIKTOK) redes.push('TikTok');
+  if (cfg.EMPRESA_SITE) redes.push('site ' + String(cfg.EMPRESA_SITE).replace(/^https?:\/\//i, '').replace(/\/$/, ''));
+  return {
+    nome: cfg.INSTITUICAO || '', cnpj: cfg.EMPRESA_CNPJ || '', endereco: cfg.EMPRESA_ENDERECO || '',
+    cidade: cfg.EMPRESA_CIDADE || '', email: cfg.EMPRESA_EMAIL || '', telefone: cfg.EMPRESA_TELEFONE || '',
+    redes: redes, temGrupo: !!(cfg.GRUPO_WHATSAPP_ID || cfg.GRUPO_LINK || cfg.GRUPO_NOME), logo: logo || ''
+  };
+}
+function api_dadosTermo(token) {
+  auth_(token);
+  const cfg = getConfig_();
+  const logo = obterBlob_(cfg.LOGO_ID);
+  return dadosTermo_(cfg, logo ? paraDataUrl_(logo) : '');
 }
 
 function api_excluirFuncionario(token, id) {

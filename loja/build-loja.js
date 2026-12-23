@@ -48,7 +48,7 @@ function extrairFuncao(nome) {
 const CONSTANTES = ['VERSAO', 'ABA', 'CAB_FUNC', 'CAB_LOG', 'CAB_USR', 'SENSIVEIS', 'CHAVES_EMPRESA', 'CHAVES_INTERNAS',
   'MESES', 'CONFIG_PADRAO', 'MSG_PADRAO'];   // NOMES_MODELOS já existe no Script.html
 const FUNCOES = ['pad_', 'parseData_', 'limparUsuario_', 'extrairId_', 'normalizarFone_', 'normalizarSexo_', 'bissexto_',
-  'diasAte_', 'dataExtenso_', 'hash_', 'montarMensagem_', 'preencher_', 'pendencias_', 'hexRgb_', 'rgbHex_', 'misturar_',
+  'diasAte_', 'dataExtenso_', 'hash_', 'montarMensagem_', 'preencher_', 'pendencias_', 'normalizarAut_', 'podeDivulgar_', 'dadosTermo_', 'hexRgb_', 'rgbHex_', 'misturar_',
   'luminancia_', 'corValida_', 'paleta_', 'intensidadeFundo_', 'nomeCartao_', 'sexoDe_', 'modeloDe_', 'apiAtiva_'];
 
 const regras = '/* ===== Copiado automaticamente do Code.gs (não edite aqui) ===== */\n' +
@@ -112,5 +112,6 @@ function copiarPasta(de, para) {
   fs.readdirSync(de, { withFileTypes: true }).forEach(e => e.isDirectory() ? copiarPasta(path.join(de, e.name), path.join(para, e.name)) : fs.copyFileSync(path.join(de, e.name), path.join(para, e.name)));
 }
 if (fs.existsSync(path.join(LOJA, 'manual'))) copiarPasta(path.join(LOJA, 'manual'), path.join(SAIDA, 'manual'));
+if (fs.existsSync(path.join(LOJA, 'vendor'))) copiarPasta(path.join(LOJA, 'vendor'), path.join(SAIDA, 'vendor'));
 
 console.log('Versão online gerada em docs/ (' + Math.round(html.length / 1024) + ' KB, versão ' + versao + ')');

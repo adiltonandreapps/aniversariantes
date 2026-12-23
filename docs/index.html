@@ -261,6 +261,15 @@
   /* Ações em cada pessoa do cadastro */
   .linha-acoes { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
   .linha-acoes .btn { padding: 4px 10px; font-size: .72rem; }
+
+/* Autorização de imagem e divulgação */
+.caixa-aut { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 12px; padding: 12px 14px 14px; }
+.sec i.fa-file-signature { color: #7C3AED; margin-right: 4px; }
+.btn-termo { background: #FFF1F2; color: #BE123C; border: 1px solid #FECDD3; }
+.btn-termo:hover { background: #FFE4E6; }
+.caixa-aut .btn-termo { width: 100%; padding: 11px 12px; }
+.pend.pend-nao { background: #FEF2F2; color: #B91C1C; }
+.aviso-linha.aviso-aut { background: #F5F3FF; border-color: #DDD6FE; color: #4C1D95; }
 </style>
 
 <style>
@@ -416,6 +425,37 @@ body.modo-entrada main { max-width: none; padding: 0; }
 .chip.aviso { background: #FFF3CD; color: #8A6500; }
 /* Marca no topo do app */
 .topo h1 .ico-marca { width: 26px; height: 26px; border-radius: 7px; vertical-align: -5px; margin-right: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+
+/* ===== Entrar com usuário e senha ===== */
+.ou { display: flex; align-items: center; gap: 10px; color: #A39BBF; font-size: .75rem; text-transform: uppercase; letter-spacing: .12em; margin: 2px 0; }
+.ou::before, .ou::after { content: ''; flex: 1; height: 1px; background: #ECE6F5; }
+.btn-senha { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 13px 16px; border-radius: 14px; border: 1px solid #E4DCF3; background: #F7F3FE; color: #4C1D95; font: 600 .95rem 'Montserrat', sans-serif; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.btn-senha:hover { background: #EFE7FD; box-shadow: 0 2px 8px rgba(76,29,149,.12); }
+.campos-senha { text-align: left; }
+.campos-senha label { margin-top: 10px; }
+.campos-senha input { width: 100%; }
+#sCodigo { text-transform: uppercase; letter-spacing: .2em; font-weight: 700; }
+.senha-caixa { position: relative; }
+.senha-caixa input { padding-right: 44px; }
+.ver-senha { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: #7A7394; padding: 8px; cursor: pointer; }
+.caixa-senha { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.caixa-senha.on { background: #F0FDF4; border-color: #BBF7D0; }
+.caixa-senha > b i { color: #7C3AED; margin-right: 4px; }
+.caixa-senha .btn { margin-top: 8px; }
+.codigo-emp { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff; border: 1px dashed #86EFAC; border-radius: 10px; padding: 8px 12px; margin: 10px 0 4px; }
+.codigo-emp span { font-size: .75rem; color: #4B5563; }
+.codigo-emp strong { font-size: 1.25rem; letter-spacing: .22em; color: #14532D; }
+.tipo-acesso { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.tipo-acesso label { margin: 0; cursor: pointer; }
+.tipo-acesso input { position: absolute; opacity: 0; pointer-events: none; }
+.tipo-acesso span { display: flex; flex-direction: column; gap: 2px; border: 1px solid #E4DCF3; border-radius: 12px; padding: 10px 12px; height: 100%; }
+.tipo-acesso span i { color: #7C3AED; }
+.tipo-acesso span small { color: #7A7394; font-weight: 400; font-size: .72rem; }
+.tipo-acesso input:checked + span { border-color: #7C3AED; box-shadow: 0 0 0 3px #EDE9FE; background: #FBFAFF; }
+.dados-acesso { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 12px; padding: 10px 14px; display: grid; gap: 6px; }
+.dados-acesso div { display: flex; justify-content: space-between; gap: 10px; font-size: .85rem; }
+.dados-acesso span { color: #7A7394; }
+.dados-acesso b { word-break: break-all; text-align: right; }
 </style>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#6D28D9">
@@ -495,6 +535,7 @@ body.modo-entrada main { max-width: none; padding: 0; }
         <button data-f="inativos">Desativados</button>
         <button data-f="incompletos">Cadastro incompleto</button>
         <button data-f="semfoto">Sem foto</button>
+        <button data-f="semaut">Sem autorização</button>
       </div>
       <div id="listaEquipe"></div>
       <div class="painel" style="margin-top:16px">
@@ -545,16 +586,17 @@ body.modo-entrada main { max-width: none; padding: 0; }
   <script src="config-loja.js"></script>
 <script>
 /* ===== Copiado automaticamente do Code.gs (não edite aqui) ===== */
-const VERSAO = '4.0';
+const VERSAO = '4.1';
 const ABA = { FUNC: 'Funcionarios', CFG: 'Config', MSG: 'Mensagens', LOG: 'Log', USR: 'Usuarios' };
 const CAB_FUNC = ['ID', 'Nome', 'Apelido', 'Nascimento', 'Cargo', 'Setor', 'WhatsApp',
-  'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini', 'Sexo', 'ModeloCartao'];
+  'Instagram', 'Facebook', 'FotoID', 'MensagemPersonalizada', 'Ativo', 'FotoMini', 'Sexo', 'ModeloCartao',
+  'AutorizaImagem', 'AutorizaDivulgacao', 'AutorizacaoData'];
 const CAB_LOG = ['DataHora', 'FuncionarioID', 'Nome', 'Canal', 'Destino', 'Status', 'Detalhe', 'Usuario'];
 const CAB_USR = ['Usuario', 'Nome', 'Perfil', 'Ativo', 'Hash', 'Salt', 'CriadoEm', 'UltimoAcesso'];
 const SENSIVEIS = ['API_TOKEN', 'API_CLIENT_TOKEN'];
 const CHAVES_EMPRESA = ['INSTITUICAO', 'EMPRESA_CNPJ', 'EMPRESA_ENDERECO', 'EMPRESA_CIDADE', 'EMPRESA_TELEFONE',
   'EMPRESA_EMAIL', 'EMPRESA_SITE', 'EMPRESA_INSTAGRAM', 'COR_PRIMARIA', 'COR_DESTAQUE'];
-const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BACKUP_ULTIMO', 'PASTA_BACKUPS_ID', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO', 'STORIES_AUTO'];
+const CHAVES_INTERNAS = ['VERSAO_ESTRUTURA', 'BACKUP_ULTIMO', 'PASTA_BACKUPS_ID', 'BASE_916_ID', 'MODELOS_CARTAO', 'PASTA_MODELOS_ID', 'MODELO_SLIDES_ID', 'PASTA_RAIZ_ID', 'PASTA_FOTOS_ID', 'PASTA_CARTOES_ID', 'LOGO_ID', 'PLANILHA_ID', 'ENVIO_AUTOMATICO', 'STORIES_AUTO', 'SENHA_CODIGO'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
   'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const CONFIG_PADRAO = [
@@ -712,7 +754,28 @@ function pendencias_(f) {
   if (!f.cargo && !f.setor) p.push('cargo/setor');
   if (!f.dia) p.push('nascimento');
   if (!f.sexo) p.push('sexo');
+  if (!f.autImagem || !f.autDivulga) p.push('autorização');
   return p;
+}
+function normalizarAut_(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  if (/^(s|sim|true|1|autoriz)/.test(s)) return 'SIM';
+  if (/^(n|nao|não|false|0)/.test(s)) return 'NAO';
+  return '';
+}
+function podeDivulgar_(f) { return f.autDivulga === 'SIM'; }
+
+function dadosTermo_(cfg, logo) {
+  const redes = [];
+  if (cfg.EMPRESA_INSTAGRAM) redes.push('Instagram ' + (/^@/.test(cfg.EMPRESA_INSTAGRAM) ? '' : '@') + String(cfg.EMPRESA_INSTAGRAM).replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/$/, ''));
+  if (cfg.EMPRESA_FACEBOOK) redes.push('Facebook');
+  if (cfg.EMPRESA_TIKTOK) redes.push('TikTok');
+  if (cfg.EMPRESA_SITE) redes.push('site ' + String(cfg.EMPRESA_SITE).replace(/^https?:\/\//i, '').replace(/\/$/, ''));
+  return {
+    nome: cfg.INSTITUICAO || '', cnpj: cfg.EMPRESA_CNPJ || '', endereco: cfg.EMPRESA_ENDERECO || '',
+    cidade: cfg.EMPRESA_CIDADE || '', email: cfg.EMPRESA_EMAIL || '', telefone: cfg.EMPRESA_TELEFONE || '',
+    redes: redes, temGrupo: !!(cfg.GRUPO_WHATSAPP_ID || cfg.GRUPO_LINK || cfg.GRUPO_NOME), logo: logo || ''
+  };
 }
 function hexRgb_(h) { h = h.replace('#', ''); return [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16)); }
 
@@ -798,6 +861,7 @@ function hojeTexto_() { const p = hojePartes_(); return pad_(p[2]) + '/' + pad_(
 /* ---------------- Chamadas ao Google ---------------- */
 async function gfetch(url, opt) {
   opt = opt || {};
+  if (modoSenha_()) return proxyFetch_(url, opt);   // entrou com usuário e senha: o robô fala com o Google
   if (!G.token || Date.now() > G.exp - 30000) throw new Error('SESSAO_GOOGLE');
   opt.headers = Object.assign({ Authorization: 'Bearer ' + G.token }, opt.headers || {});
   if (opt.json !== undefined) { opt.body = JSON.stringify(opt.json); opt.headers['Content-Type'] = 'application/json'; delete opt.json; }
@@ -814,6 +878,56 @@ async function gfetch(url, opt) {
   const ct = r.headers.get('content-type') || '';
   return ct.indexOf('json') >= 0 ? r.json() : r.text();
 }
+
+/* ---------------- Acesso com usuário e senha (sem conta Google) ----------------
+ * Quem entra com senha não tem token do Google: cada chamada às Planilhas/Drive
+ * vai para o robô, que confere a sessão e só abre os arquivos desta empresa. */
+let SENHA = null;   // { sessao, empresaId, raiz, codigo, usuario: {usuario, nome, perfil}, exp }
+function modoSenha_() { return !!(SENHA && SENHA.sessao); }
+function b64ParaBytes_(b64) { const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; }
+async function blobB64_(blob) { const u = await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(blob); }); return String(u).split(',')[1] || ''; }
+async function roboPost_(corpo) {
+  if (!CFG_LOJA.ROBO_URL) throw new Error('O acesso com usuário e senha ainda não foi ativado pelo desenvolvedor do app.');
+  let r;
+  try { r = await fetch(CFG_LOJA.ROBO_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) }); }
+  catch (e) { throw new Error('Sem conexão com a internet. Verifique e tente de novo.'); }
+  let j;
+  try { j = await r.json(); } catch (e) { throw new Error('O servidor do app respondeu de um jeito inesperado (' + r.status + '). Tente de novo em instantes.'); }
+  if (!j.ok) throw new Error(j.erro === 'Ação desconhecida.' ? 'O robô do app está desatualizado. Peça ao desenvolvedor para publicá-lo de novo.' : (j.erro || 'Erro no servidor do app.'));
+  return j.r;
+}
+async function proxyFetch_(url, opt) {
+  const corpo = { acao: 'p', sessao: SENHA.sessao, url: url, metodo: (opt.method || 'GET').toUpperCase() };
+  if (opt.json !== undefined) { corpo.corpo = JSON.stringify(opt.json); corpo.ct = 'application/json'; }
+  else if (typeof FormData !== 'undefined' && opt.body instanceof FormData) {
+    const meta = JSON.parse(await opt.body.get('metadata').text()), arq = opt.body.get('file');
+    corpo.upload = { meta: meta, mime: arq.type || 'application/octet-stream', b64: await blobB64_(arq) };
+  } else if (typeof opt.body === 'string') { corpo.corpo = opt.body; corpo.ct = (opt.headers || {})['Content-Type'] || 'text/plain'; }
+  const r = await roboPost_(corpo);
+  if (r.s >= 400) {
+    let msg = r.s + '';
+    try { const j = JSON.parse(r.t); msg = (j.error && (j.error.message || j.error)) || msg; } catch (e) { }
+    if (r.s === 403 || r.s === 404) msg = 'Sem acesso a este arquivo no Google Drive (' + msg + ').';
+    throw new Error(msg);
+  }
+  if (opt.bruto) return new Response(r.b64 != null ? b64ParaBytes_(r.b64) : (r.t || ''), { status: 200, headers: { 'content-type': r.ct || 'application/octet-stream' } });
+  if (/json/.test(r.ct || '')) return JSON.parse(r.t || '{}');
+  return r.t || '';
+}
+/** Entra com o código da empresa + usuário + senha e abre a empresa. */
+async function entrarComSenha_(codigo, usuario, senha) {
+  const r = await roboPost_({ acao: 'senhaEntrar', codigo: codigo, usuario: usuario, senha: senha });
+  SENHA = { sessao: r.sessao, empresaId: r.empresaId, raiz: r.raiz, codigo: r.codigo, usuario: r.usuario, empresa: r.empresa, exp: Date.now() + 11.5 * 3600000 };
+  await retomarSenha_();
+  return SENHA;
+}
+/** Abre a empresa com a sessão de senha já existente (ao entrar ou ao reabrir o app). */
+async function retomarSenha_() {
+  EMP.id = SENHA.empresaId; EMP.cfg = null; EMP.dono = '';
+  await carregarEstruturaPlanilha_();
+  SESSAO.ok = true; SESSAO.usuario = Object.assign({}, SENHA.usuario, { senha: true });
+}
+function sairSenha_() { SENHA = null; SESSAO.ok = false; SESSAO.usuario = null; EMP.id = ''; EMP.cfg = null; }
 
 async function contaGoogle_() {
   const u = await gfetch(API.USERINFO);
@@ -976,6 +1090,8 @@ async function setConfigs_(obj) {
 /* ---------------- Colaboradores ---------------- */
 async function lerFuncionariosAsync_() {
   const v = await lerAba_(ABA.FUNC);
+  // Planilha de versão anterior: completa o cabeçalho com as colunas novas (autorização etc.)
+  if (v[0] && v[0].length < CAB_FUNC.length && String(v[0][0]).trim() === CAB_FUNC[0]) { try { await gravarCabecalho_(ABA.FUNC); } catch (e) { } }
   const lista = [];
   const correcoes = [];
   v.slice(1).forEach((r0, i) => {
@@ -992,7 +1108,8 @@ async function lerFuncionariosAsync_() {
       instagram: limparUsuario_(r[7]), facebook: limparUsuario_(r[8]), fotoId: extrairId_(r[9]),
       msgCustom: String(r[10] || '').trim(), ativo: !/^(n|nao|não|false|0|inativo)$/i.test(String(r[11]).trim()),
       fotoMini: /^data:image\//.test(String(r[12])) ? String(r[12]) : '',
-      sexo: normalizarSexo_(r[13]), modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : ''
+      sexo: normalizarSexo_(r[13]), modelo: NOMES_MODELOS[String(r[14]).trim()] ? String(r[14]).trim() : '',
+      autImagem: normalizarAut_(r[15]), autDivulga: normalizarAut_(r[16]), autData: (parseData_(r[17]) || {}).iso || ''
     });
   });
   if (correcoes.length) { try { await gravarCelulas_(correcoes); } catch (e) { } }
@@ -1008,7 +1125,8 @@ function resumo_(f) {
     id: f.id, nome: f.nome, apelido: f.apelido, nascimento: f.nascimento, diaMes: f.diaMes,
     cargo: f.cargo, setor: f.setor, whatsapp: f.whatsapp, whatsappNorm: normalizarFone_(f.whatsapp),
     instagram: f.instagram, facebook: f.facebook, temFoto: !!f.fotoId, fotoMini: f.fotoMini,
-    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f)
+    msgCustom: f.msgCustom, ativo: f.ativo, sexo: f.sexo, modelo: f.modelo, pendencias: pendencias_(f),
+    autImagem: f.autImagem || '', autDivulga: f.autDivulga || '', autData: f.autData || ''
   };
 }
 async function lerMensagensAsync_() {
@@ -1118,7 +1236,7 @@ async function gerarCartaoAsync_(f, cfg, quando) {
     frase: cfg.FRASE_CARTAO || '', empresa: cfg.INSTITUICAO || '', cidade: cfg.EMPRESA_CIDADE || '',
     data: (cfg.EMPRESA_CIDADE ? cfg.EMPRESA_CIDADE + ', ' : '') + (quando ? quando.getDate() + ' de ' + MESES[quando.getMonth()] + ' de ' + quando.getFullYear() : dataExtenso_()),
     nome: nomeCartao_(f), cargo: f.cargo || f.setor || '',
-    foto: await baixarDataUrl_(f.fotoId), logo: await baixarDataUrl_(cfg.LOGO_ID)
+    foto: f.autImagem === 'NAO' ? null : await baixarDataUrl_(f.fotoId), logo: await baixarDataUrl_(cfg.LOGO_ID)
   });
   return { dataUrl: dataUrl, nome: 'cartao_' + hojePartes_().map(pad_).join('') + '_' + f.id + '.jpg' };
 }
@@ -1240,9 +1358,16 @@ SERV.api_salvarFuncionario = async function (t, d, fotoDataUrl, fotoMini, remove
   const linha = [id, String(d.nome).trim(), String(d.apelido || '').trim(), p[2] + '/' + p[1] + '/' + p[0],
     String(d.cargo || '').trim(), String(d.setor || '').trim(), String(d.whatsapp || '').trim(),
     String(d.instagram || '').trim(), String(d.facebook || '').trim(), fotoId, String(d.msgCustom || '').trim(),
-    d.ativo === false ? 'NAO' : 'SIM', mini, normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : ''];
+    d.ativo === false ? 'NAO' : 'SIM', mini, normalizarSexo_(d.sexo), NOMES_MODELOS[d.modelo] ? d.modelo : '',
+    normalizarAut_(d.autImagem), normalizarAut_(d.autDivulga), d.autData ? String(d.autData).split('-').reverse().join('/') : ''];
   if (atual) await gravarLinha_(ABA.FUNC, atual.linha, linha); else await anexar_(ABA.FUNC, linha);
   return { ok: true, id: id };
+};
+
+SERV.api_dadosTermo = async function () {
+  exigir_();
+  const cfg = await getConfigAsync_();
+  return dadosTermo_(cfg, await baixarDataUrl_(cfg.LOGO_ID));
 };
 
 SERV.api_salvarFoto = async function (t, id, fotoDataUrl, fotoMini) {
@@ -1400,7 +1525,49 @@ SERV.api_restaurarCopia = async function (t, id) {
 /* ---------- Usuários (por e-mail) ---------- */
 SERV.api_listarUsuarios = async function () {
   const eu = exigir_(true);
-  return (await lerUsuariosAsync_()).map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo, eu: u.usuario === eu.usuario, semPin: !u.hash }));
+  return (await lerUsuariosAsync_()).map(u => ({ usuario: u.usuario, nome: u.nome, perfil: u.perfil, ativo: u.ativo, ultimo: u.ultimo, eu: u.usuario === eu.usuario,
+    tipo: ehLoginSenha_(u.usuario) ? 'senha' : 'google', semPin: !u.hash }));
+};
+function ehLoginSenha_(u) { return String(u || '').indexOf('@') < 0; }
+function validarLogin_(u) { if (!/^[a-z0-9._-]{3,30}$/.test(u)) throw new Error('Usuário: de 3 a 30 letras minúsculas, números, ponto, hífen ou sublinhado, sem espaços nem acentos.'); }
+function validarSenhaApp_(s) { if (String(s || '').length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.'); }
+
+/* Acesso com usuário e senha: ligar, desligar e ver o código da empresa */
+SERV.api_senhaStatus = async function () {
+  exigir_(true);
+  const cfg = await getConfigAsync_();
+  return { ativo: !!cfg.SENHA_CODIGO, codigo: cfg.SENHA_CODIGO || '', link: cfg.SENHA_CODIGO ? linkEquipe_(cfg.SENHA_CODIGO) : '', robo: !!CFG_LOJA.ROBO_URL, conta: CFG_LOJA.DEV_EMAIL || '', podeMudar: !modoSenha_() };
+};
+function linkEquipe_(codigo) { return location.origin + location.pathname + '#equipe=' + codigo; }
+SERV.api_senhaAtivar = async function () {
+  exigir_(true);
+  if (modoSenha_()) throw new Error('Para ligar este acesso, entre com a conta Google do administrador.');
+  if (!CFG_LOJA.ROBO_URL) throw new Error('O robô do app ainda não foi publicado pelo desenvolvedor.');
+  const cfg = await getConfigAsync_();
+  if (!cfg.PASTA_RAIZ_ID) throw new Error('Pasta da empresa não encontrada.');
+  const dev = String(CFG_LOJA.DEV_EMAIL || '').toLowerCase();
+  if (dev && dev !== String(G.email || '').toLowerCase()) await compartilhar_(cfg.PASTA_RAIZ_ID, dev, false);
+  const r = await roboChamar_('senhaAtivar', { raiz: cfg.PASTA_RAIZ_ID, nome: cfg.INSTITUICAO || '' });
+  await setConfigs_({ SENHA_CODIGO: r.codigo });
+  return { ativo: true, codigo: r.codigo, link: linkEquipe_(r.codigo) };
+};
+SERV.api_senhaDesativar = async function () {
+  exigir_(true);
+  if (modoSenha_()) throw new Error('Para desligar este acesso, entre com a conta Google do administrador.');
+  await roboChamar_('senhaDesativar');
+  const cfg = await getConfigAsync_();
+  await setConfigs_({ SENHA_CODIGO: '' });
+  const dev = String(CFG_LOJA.DEV_EMAIL || '').toLowerCase();
+  const naEquipe = (await lerUsuariosAsync_()).some(u => u.usuario === dev);
+  if (dev && !naEquipe && dev !== String(G.email || '').toLowerCase()) await descompartilhar_(cfg.PASTA_RAIZ_ID, dev);
+  return { ativo: false };
+};
+/** Define (cria ou troca) a senha de alguém da equipe que entra com usuário e senha. */
+SERV.api_definirSenhaUsuario = async function (t, usuario, senha) {
+  exigir_(true);
+  validarSenhaApp_(senha);
+  await roboChamar_('senhaDefinir', { usuario: usuario, senha: senha });
+  return { ok: true };
 };
 
 function sobraAdmin_(lista, alterado, perfil, ativo, excluir) {
@@ -1410,6 +1577,9 @@ function sobraAdmin_(lista, alterado, perfil, ativo, excluir) {
 SERV.api_salvarUsuario = async function (t, d) {
   const eu = exigir_(true);
   const email = String(d.usuario || '').trim().toLowerCase();
+  const senhaTipo = d.tipo === 'senha' || (d.editando && ehLoginSenha_(email));
+  if (senhaTipo) return salvarUsuarioSenha_(eu, email, d);
+  if (modoSenha_()) throw new Error('Quem entrou com usuário e senha só pode criar contas do tipo usuário e senha.');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Informe um e-mail válido (a conta Google da pessoa).');
   const perfil = d.perfil === 'ADMIN' ? 'ADMIN' : 'OPERADOR', ativo = d.ativo !== false;
   const nome = String(d.nome || '').trim() || email;
@@ -1433,6 +1603,30 @@ SERV.api_salvarUsuario = async function (t, d) {
   return { ok: true, acao: 'criado', aviso: aviso };
 };
 
+async function salvarUsuarioSenha_(eu, login, d) {
+  validarLogin_(login);
+  const perfil = d.perfil === 'ADMIN' ? 'ADMIN' : 'OPERADOR', ativo = d.ativo !== false;
+  const nome = String(d.nome || '').trim() || login;
+  const cfg = await getConfigAsync_();
+  if (!cfg.SENHA_CODIGO) throw new Error('Ligue primeiro o "Acesso com usuário e senha" (no alto desta tela).');
+  const lista = await lerUsuariosAsync_();
+  const u = lista.find(x => x.usuario === login);
+  if (u && !d.editando) throw new Error('Já existe alguém com o usuário "' + login + '". Escolha outro.');
+  if (!u && d.editando) throw new Error('Usuário não encontrado. Atualize a tela.');
+  if (u) {
+    if (u.usuario === eu.usuario && (perfil !== 'ADMIN' || !ativo)) throw new Error('Você não pode tirar o seu próprio acesso de administrador nem se desativar.');
+    if (!sobraAdmin_(lista, u.usuario, perfil, ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
+    await gravarCelulas_([{ aba: ABA.USR, a1: 'B' + u.linha, valor: nome }, { aba: ABA.USR, a1: 'C' + u.linha, valor: perfil }, { aba: ABA.USR, a1: 'D' + u.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+    if (d.senha) { validarSenhaApp_(d.senha); await roboChamar_('senhaDefinir', { usuario: login, senha: d.senha }); }
+    return { ok: true, acao: 'alterado' };
+  }
+  validarSenhaApp_(d.senha);
+  await anexar_(ABA.USR, [login, nome, perfil, ativo ? 'SIM' : 'NAO', '', '', agoraTexto_(), '']);
+  try { await roboChamar_('senhaDefinir', { usuario: login, senha: d.senha }); }
+  catch (e) { const l = (await lerUsuariosAsync_()).find(x => x.usuario === login); if (l) await excluirLinha_(ABA.USR, l.linha); throw e; }
+  return { ok: true, acao: 'criado', codigo: cfg.SENHA_CODIGO, link: linkEquipe_(cfg.SENHA_CODIGO) };
+}
+
 SERV.api_redefinirSenha = async function (t, email) { // redefine o PIN: a pessoa cria um novo no próximo acesso
   exigir_(true);
   const u = (await lerUsuariosAsync_()).find(x => x.usuario === email);
@@ -1449,6 +1643,7 @@ SERV.api_alternarUsuario = async function (t, email, ativo) {
   if (u.usuario === eu.usuario && !ativo) throw new Error('Você não pode desativar o próprio usuário.');
   if (!sobraAdmin_(lista, u.usuario, u.perfil, !!ativo, false)) throw new Error('É preciso ter pelo menos um administrador ativo.');
   await gravarCelulas_([{ aba: ABA.USR, a1: 'D' + u.linha, valor: ativo ? 'SIM' : 'NAO' }]);
+  if (ehLoginSenha_(email)) return { ok: true };
   const cfg = await getConfigAsync_();
   if (ativo) await compartilhar_(cfg.PASTA_RAIZ_ID, email, false).catch(() => { }); else await descompartilhar_(cfg.PASTA_RAIZ_ID, email);
   return { ok: true };
@@ -1462,6 +1657,7 @@ SERV.api_excluirUsuario = async function (t, email) {
   if (!u) throw new Error('Usuário não encontrado.');
   if (!sobraAdmin_(lista, u.usuario, u.perfil, u.ativo, true)) throw new Error('É preciso ter pelo menos um administrador ativo.');
   await excluirLinha_(ABA.USR, u.linha);
+  if (ehLoginSenha_(email)) return { ok: true };
   const cfg = await getConfigAsync_();
   await descompartilhar_(cfg.PASTA_RAIZ_ID, email);
   return { ok: true };
@@ -1585,8 +1781,9 @@ async function criarPinPrimeiroAcesso_(pin) {
   return Object.assign(r, { usuario: SESSAO.usuario });
 }
 
-SERV.api_trocarSenha = async function (t, atual, novo) { // troca o próprio PIN
+SERV.api_trocarSenha = async function (t, atual, novo) { // troca o próprio PIN (ou a senha, para quem entrou com senha)
   const eu = exigir_();
+  if (modoSenha_()) { validarSenhaApp_(novo); await roboChamar_('senhaTrocar', { atual: atual, nova: novo }); return { ok: true }; }
   const u = (await lerUsuariosAsync_()).find(x => x.usuario === eu.usuario);
   if ((await hashPin_(atual, u.salt)) !== u.hash) throw new Error('PIN atual incorreto.');
   const r = await gravarPin_(u, novo);
@@ -1662,6 +1859,7 @@ function fusoHorario_() { try { return Intl.DateTimeFormat().resolvedOptions().t
 
 async function roboChamar_(acao, dados) {
   if (!CFG_LOJA.ROBO_URL) throw new Error('O robô dos stories ainda não foi ativado pelo desenvolvedor do app.');
+  if (modoSenha_()) return roboPost_(Object.assign({ acao: acao, sessao: SENHA.sessao }, (EMP && EMP.id) ? { empresaId: EMP.id } : {}, dados || {}));
   await garantirToken();
   const corpo = Object.assign({ acao: acao, token: G.token }, (EMP && EMP.id) ? { empresaId: EMP.id } : {}, dados || {});
   let r;
@@ -1685,7 +1883,7 @@ async function roboSincronizar_(forcar) {
     const [funcs, modelos] = await Promise.all([lerFuncionariosAsync_(), lerMensagensAsync_()]);
     const hoje0 = new Date(); hoje0.setHours(12, 0, 0, 0);
     const itens = [], cartoes = {};
-    for (const f of funcs.filter(x => x.ativo)) {
+    for (const f of funcs.filter(x => x.ativo && podeDivulgar_(x))) { // stories só de quem autorizou a divulgação
       const dias = diasAte_(f);
       if (dias == null || dias < 0 || dias > ROBO_DIAS) continue;
       const quando = new Date(hoje0); quando.setDate(quando.getDate() + dias);
@@ -1723,7 +1921,7 @@ SERV.api_roboSalvar = async function (t, d) {
   exigir_(true);
   const cfg = await getConfigAsync_();
   d = d || {};
-  const dados = { ativo: !!d.ativo, hora: d.hora, tz: fusoHorario_(), igAtivo: !!d.igAtivo, waAtivo: !!d.waAtivo, avisarEmail: G.email, nome: cfg.INSTITUICAO || '' };
+  const dados = { ativo: !!d.ativo, hora: d.hora, tz: fusoHorario_(), igAtivo: !!d.igAtivo, waAtivo: !!d.waAtivo, avisarEmail: modoSenha_() ? '' : G.email, nome: cfg.INSTITUICAO || '' };
   if (d.igContaId) dados.igContaId = d.igContaId;
   dados.wa = d.waAtivo ? credenciaisWa_(cfg) : { provedor: '' };   // a chave do WhatsApp só vai para o robô se for usada
   const st = await roboChamar_('salvar', { dados: dados });
@@ -2535,7 +2733,12 @@ async function iniciar() {
 }
 
 async function recarregarDados() {
-  try { DADOS = await run('api_inicio'); renderProximos(); } catch (e) { }
+  try {
+    const marca = d => (d && d.hoje || []).map(f => [f.id, f.autImagem, f.autDivulga, f.temFoto, f.sexo, f.modelo].join('|')).join(',');
+    const antes = marca(DADOS);
+    DADOS = await run('api_inicio'); renderProximos();
+    if (marca(DADOS) !== antes) renderHoje(); // alguém de hoje entrou, saiu ou mudou: atualiza a tela Hoje
+  } catch (e) { }
 }
 
 function minhaConta() {
@@ -2586,6 +2789,9 @@ function renderHoje() {
       const modeloTxt = f.modelo ? 'Modelo ' + f.modelo + ' – ' + NOMES_MODELOS[f.modelo] : 'Modelo padrão';
       const avisos = (!f.temFoto ? '<div class="aviso-linha"><i class="fa-solid fa-camera"></i><span><b>Sem foto.</b> O cartão sai com as iniciais.</span>' +
           '<button class="btn btn-sec btn-peq" data-acao="foto"><i class="fa-solid fa-plus"></i> Adicionar foto</button></div>' : '') +
+        (f.autDivulga !== 'SIM' ? '<div class="aviso-linha aviso-aut"><i class="fa-solid fa-file-signature"></i><span><b>' + (f.autDivulga === 'NAO' ? 'Não autorizou a divulgação.' : 'Autorização de divulgação pendente.') +
+          '</b> Envie só no WhatsApp dele(a). O grupo automático e os stories ficam de fora.</span>' +
+          '<button class="btn btn-sec btn-peq" data-acao="editar"><i class="fa-solid fa-pen"></i> Cadastro</button></div>' : '') +
         (!f.sexo ? '<div class="aviso-linha"><i class="fa-solid fa-venus-mars"></i><span><b>Sexo não informado.</b> Escolha para usar as cores e o "querida/querido" certos:</span>' +
           '<span class="sexo-rapido"><button class="btn btn-sec btn-peq" data-sexo="F">Feminino</button><button class="btn btn-sec btn-peq" data-sexo="M">Masculino</button></span></div>' : '');
       return '<div class="aniv" data-id="' + esc(f.id) + '">' +
@@ -2685,6 +2891,8 @@ async function acao(id, tipo, btn, el) {
   if (!c) return toast('Aguarde o cartão terminar de ser gerado.');
   if (tipo === 'baixar') return baixar(c);
   if (tipo === 'ampliar') return ampliarCartao(id);
+  if ((tipo === 'grupo' || tipo === 'tudo') && f.autDivulga !== 'SIM' &&
+    !await confirmar('Publicar no grupo mesmo assim?', f.nome + (f.autDivulga === 'NAO' ? ' NÃO autorizou' : ' ainda não tem registrada') + ' a autorização para divulgar o nome e o aniversário. O recomendado é enviar só no WhatsApp dele(a).', 'Publicar mesmo assim', true)) return;
 
   // ---------- Envio pela API (1 clique) ----------
   if (DADOS.apiAtiva && (tipo === 'tudo' || tipo === 'whats' || tipo === 'grupo')) {
@@ -3114,13 +3322,14 @@ function filtrar(f) {
   if (FILTRO === 'inativos') return !f.ativo;
   if (FILTRO === 'incompletos') return f.ativo && f.pendencias.length;
   if (FILTRO === 'semfoto') return f.ativo && !f.temFoto;
+  if (FILTRO === 'semaut') return f.ativo && f.autDivulga !== 'SIM';
   return true;
 }
 
 function renderEquipe() {
   const ativos = EQUIPE.filter(f => f.ativo);
   const incompletos = ativos.filter(f => f.pendencias.length);
-  const cont = { todos: EQUIPE.length, ativos: ativos.length, inativos: EQUIPE.length - ativos.length, incompletos: incompletos.length, semfoto: ativos.filter(f => !f.temFoto).length };
+  const cont = { todos: EQUIPE.length, ativos: ativos.length, inativos: EQUIPE.length - ativos.length, incompletos: incompletos.length, semfoto: ativos.filter(f => !f.temFoto).length, semaut: ativos.filter(f => f.autDivulga !== 'SIM').length };
   document.querySelectorAll('#filtros button').forEach(b => {
     b.innerHTML = b.textContent.replace(/\s*\d+$/, '') + '<span class="n">' + cont[b.dataset.f] + '</span>';
   });
@@ -3137,13 +3346,15 @@ function renderEquipe() {
     $('#listaEquipe').querySelector('[data-novo-aniv]').onclick = () => editarFuncionario(null);
     return;
   }
-  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data', sexo: '⚥ sem sexo' };
+  const nomesPend = { foto: '📷 sem foto', WhatsApp: '📱 sem WhatsApp', 'cargo/setor': '💼 sem cargo', nascimento: '📅 sem data', sexo: '⚥ sem sexo', 'autorização': '📝 sem autorização' };
   $('#listaEquipe').innerHTML = l.length ? l.map(f =>
     '<div class="linha' + (f.ativo ? '' : ' inativo') + '" data-id="' + esc(f.id) + '" title="Clique para alterar">' + avatar(f) +
     '<div class="info"><b>' + esc(f.nome) + '</b><small>🎂 ' + esc(f.diaMes || 'sem data') + (f.cargo || f.setor ? ' · ' + esc([f.cargo, f.setor].filter(Boolean).join(' · ')) : '') + '</small>' +
     (f.ativo && f.pendencias.length ? '<div>' + f.pendencias.map(p => '<span class="pend">' + (nomesPend[p] || p) + '</span>').join('') + '</div>' : '') +
     (f.ativo ? '' : '<div><span class="pend" style="background:#EEE;color:#777">desativado</span></div>') +
+    (f.ativo && (f.autImagem === 'NAO' || f.autDivulga === 'NAO') ? '<div>' + (f.autImagem === 'NAO' ? '<span class="pend pend-nao">🚫 sem uso de imagem</span>' : '') + (f.autDivulga === 'NAO' ? '<span class="pend pend-nao">🚫 não divulgar</span>' : '') + '</div>' : '') +
     '<div class="linha-acoes"><button type="button" class="btn btn-sec btn-peq" data-ed><i class="fa-solid fa-pen"></i> Editar</button>' +
+    '<button type="button" class="btn btn-termo btn-peq" data-termo title="Gerar o termo de autorização de imagem em PDF"><i class="fa-solid fa-file-pdf"></i> Termo</button>' +
     '<button type="button" class="btn btn-perigo btn-peq" data-ex><i class="fa-solid fa-trash"></i> Excluir</button></div></div>' +
     '<div><label class="sw" title="' + (f.ativo ? 'Ativo: clique para desativar' : 'Desativado: clique para ativar') + '"><input type="checkbox" data-sw="' + esc(f.id) + '"' + (f.ativo ? ' checked' : '') + '><span></span></label>' +
     '<div class="sw-rot">' + (f.ativo ? 'Ativo' : 'Inativo') + '</div></div></div>').join('')
@@ -3153,6 +3364,7 @@ function renderEquipe() {
     if (e.target.closest('.sw')) return;
     const f = EQUIPE.find(x => x.id === el.dataset.id);
     if (e.target.closest('[data-ex]')) return excluirFuncionario(f, e.target.closest('[data-ex]'));
+    if (e.target.closest('[data-termo]')) return gerarTermoPDF(f, e.target.closest('[data-termo]'));
     editarFuncionario(f);
   });
   $('#listaEquipe').querySelectorAll('[data-sw]').forEach(sw => sw.onchange = () => alternarAtivo(sw.dataset.sw, sw.checked, sw));
@@ -3242,7 +3454,165 @@ function formColaborador(f) {
     '<h4 class="sec">Opções</h4>' +
     '<label for="fMsg">Mensagem personalizada</label><textarea id="fMsg" placeholder="Opcional. Se preencher, esta pessoa recebe ESTA mensagem no lugar da padrão. Pode usar {primeiro_nome}, {cargo}…">' + esc(f.msgCustom) + '</textarea>' +
     '<div class="switch-linha"><span><b>Ativo</b><br><small class="sub">Desative quando a pessoa sair da empresa.</small></span>' +
-    '<label class="sw"><input type="checkbox" id="fAtivo"' + (f.ativo !== false ? ' checked' : '') + '><span></span></label></div>';
+    '<label class="sw"><input type="checkbox" id="fAtivo"' + (f.ativo !== false ? ' checked' : '') + '><span></span></label></div>' +
+    '<h4 class="sec" id="secAut"><i class="fa-solid fa-file-signature"></i> Autorização de imagem e divulgação</h4>' +
+    '<div class="caixa-aut">' +
+    '<p class="campo-dica" style="margin-top:0">Gere o termo, peça para a pessoa marcar as opções e assinar, e registre aqui o que ela escolheu. ' +
+    'Sem a divulgação autorizada, a pessoa <b>não entra</b> no grupo automático nem nos stories.</p>' +
+    '<div class="grade2">' + selAut_('fAutImg', '<i class="fa-solid fa-camera"></i> Uso da imagem (foto)', f.autImagem, 'Com "Não autorizou", o cartão sai sem a foto.') +
+    selAut_('fAutDiv', '<i class="fa-solid fa-bullhorn"></i> Divulgar nome e aniversário', f.autDivulga, 'Grupo, stories e redes sociais da empresa.') + '</div>' +
+    '<div class="grade2"><div><label for="fAutData">Data da assinatura</label><input id="fAutData" type="date" value="' + esc(f.autData || '') + '">' +
+    '<div class="campo-dica">Preenchida sozinha ao registrar a escolha.</div></div>' +
+    '<div style="display:flex;align-items:flex-start;padding-top:22px"><button type="button" class="btn btn-termo" id="fTermo"><i class="fa-solid fa-file-pdf"></i> Gerar termo em PDF</button></div></div>' +
+    '</div>';
+}
+function selAut_(id, rot, val, dica) {
+  return '<div><label for="' + id + '">' + rot + '</label><select id="' + id + '" class="sel-aut">' +
+    [['', '⏳ Pendente'], ['SIM', '✅ Autorizou'], ['NAO', '🚫 Não autorizou']].map(o => '<option value="' + o[0] + '"' + ((val || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') +
+    '</select><div class="campo-dica">' + dica + '</div></div>';
+}
+
+/* ===================== Termo de autorização (PDF) ===================== */
+function carregarJsPDF_() {
+  if (window.jspdf) return Promise.resolve(window.jspdf);
+  if (carregarJsPDF_.p) return carregarJsPDF_.p;
+  const fontes = [window.JSPDF_LOCAL, 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'].filter(Boolean);
+  carregarJsPDF_.p = new Promise((ok, falha) => {
+    const tentar = i => {
+      if (i >= fontes.length) { carregarJsPDF_.p = null; return falha(new Error('Não consegui carregar o gerador de PDF. Confira a internet e tente de novo.')); }
+      const s = document.createElement('script'); s.src = fontes[i];
+      s.onload = () => window.jspdf ? ok(window.jspdf) : tentar(i + 1);
+      s.onerror = () => { s.remove(); tentar(i + 1); };
+      document.head.appendChild(s);
+    };
+    tentar(0);
+  });
+  return carregarJsPDF_.p;
+}
+function nomeArquivo_(t) { return String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, ''); }
+
+/** Gera o PDF do termo de autorização de uso de imagem e divulgação de uma pessoa. */
+async function gerarTermoPDF(f, btn) {
+  if (!f || !String(f.nome || '').trim()) return toast('Preencha o nome da pessoa antes de gerar o termo.', 'aviso');
+  const fazer = async () => {
+    try {
+      const [lib, emp] = await Promise.all([carregarJsPDF_(), run('api_dadosTermo')]);
+      const doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
+      const M = 20, W = 210 - 2 * M, ALT = 297;
+      let y = 18;
+      const cor = [30, 30, 40], cinza = [110, 110, 120];
+      // Cabeçalho da empresa
+      let xTxt = M;
+      const fmt = /^data:image\/(png|jpe?g)/i.exec(emp.logo || '');
+      if (fmt) {
+        try {
+          const p = doc.getImageProperties(emp.logo), h = 18, w = Math.min(36, h * p.width / p.height);
+          doc.addImage(emp.logo, fmt[1].toUpperCase().replace('JPG', 'JPEG'), M, y - 2, w, w * p.height / p.width);
+          xTxt = M + w + 5;
+        } catch (e) { }
+      }
+      doc.setTextColor.apply(doc, cor); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5);
+      doc.text(emp.nome || 'Nome da empresa / instituição', xTxt, y + 3, { maxWidth: 210 - M - xTxt });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor.apply(doc, cinza);
+      const linhaEmp = [emp.cnpj ? 'CNPJ ' + emp.cnpj : '', emp.endereco, emp.cidade].filter(Boolean).join(' · ');
+      if (linhaEmp) doc.text(linhaEmp, xTxt, y + 8, { maxWidth: 210 - M - xTxt });
+      const contato = [emp.telefone, emp.email].filter(Boolean).join(' · ');
+      if (contato) doc.text(contato, xTxt, y + 12, { maxWidth: 210 - M - xTxt });
+      y += 22;
+      doc.setDrawColor(200, 200, 210); doc.line(M, y, 210 - M, y); y += 10;
+
+      doc.setTextColor.apply(doc, cor); doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5);
+      doc.text('TERMO DE AUTORIZAÇÃO DE USO DE IMAGEM', 105, y, { align: 'center' }); y += 5.5;
+      doc.text('E DE DIVULGAÇÃO DE ANIVERSÁRIO', 105, y, { align: 'center' }); y += 10;
+
+      const par = (t, o) => {
+        o = o || {};
+        doc.setFont('helvetica', o.negrito ? 'bold' : 'normal'); doc.setFontSize(o.tam || 10);
+        const linhas = doc.splitTextToSize(t, W - (o.recuo || 0));
+        const h = linhas.length * (o.tam || 10) * 0.43;
+        if (y + h > ALT - 22) { doc.addPage(); y = 22; }
+        doc.text(linhas, M + (o.recuo || 0), y, { align: o.alinhar || 'justify', maxWidth: W - (o.recuo || 0), lineHeightFactor: 1.22 });
+        y += h + (o.depois == null ? 3.5 : o.depois);
+      };
+      // Identificação
+      const ident = [
+        ['Nome', f.nome],
+        ['CPF', ''], ['RG', ''],
+        ['Cargo / função', f.cargo || ''], ['Setor', f.setor || '']
+      ];
+      doc.setFontSize(10);
+      const campoLinha = (rot, val, x, larg) => {
+        doc.setFont('helvetica', 'bold'); doc.text(rot + ':', x, y);
+        const xv = x + doc.getTextWidth(rot + ': ') + 1;
+        doc.setFont('helvetica', 'normal');
+        if (val) doc.text(String(val), xv, y, { maxWidth: x + larg - xv });
+        else { doc.setDrawColor(150, 150, 160); doc.line(xv, y + 0.8, x + larg, y + 0.8); }
+      };
+      campoLinha(ident[0][0], ident[0][1], M, W); y += 8;
+      campoLinha('CPF', '', M, W / 2 - 4); campoLinha('RG', '', M + W / 2 + 4, W / 2 - 4); y += 8;
+      campoLinha('Cargo / função', ident[3][1], M, W / 2 - 4); campoLinha('Setor', ident[4][1], M + W / 2 + 4, W / 2 - 4); y += 10;
+
+      const qualif = [emp.cnpj ? 'inscrita no CNPJ sob o nº ' + emp.cnpj : '', emp.endereco ? 'com sede em ' + emp.endereco + (emp.cidade ? ', ' + emp.cidade : '') : ''].filter(Boolean).join(', ');
+      par('Pelo presente termo, eu, acima identificado(a), na condição de colaborador(a) / servidor(a) de ' + (emp.nome || 'esta instituição') +
+        (qualif ? ', ' + qualif : '') + ', declaro que fui informado(a) sobre a finalidade deste documento e manifesto, de forma livre, informada e inequívoca, ' +
+        'a minha decisão sobre o uso da minha imagem e do meu nome nas homenagens de aniversário da instituição, conforme as opções que assinalo abaixo:');
+
+      const canais = ['cartões de felicitação'].concat(emp.temGrupo ? ['grupo de WhatsApp da equipe'] : [], ['stories e status de WhatsApp e Instagram'],
+        emp.redes.length ? ['redes sociais e canais oficiais (' + emp.redes.join(', ') + ')'] : ['redes sociais e canais oficiais da instituição']);
+      const opcao = (n, titulo, desc) => {
+        const yi = y;
+        doc.setFillColor(246, 244, 251); doc.setDrawColor(220, 214, 236);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+        const linhasD = doc.splitTextToSize(desc, W - 12);
+        const h = 9 + linhasD.length * 4.1 + 10;
+        if (y + h > ALT - 22) { doc.addPage(); y = 22; }
+        doc.roundedRect(M, y - 5, W, h, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(n + '. ' + titulo, M + 5, y + 0.5);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(linhasD, M + 5, y + 5.5, { lineHeightFactor: 1.2 });
+        const yb = y + 5.5 + linhasD.length * 4.1 + 2.5;
+        doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+        [['AUTORIZO', M + 5], ['NÃO AUTORIZO', M + 60]].forEach(o => { doc.setDrawColor(60, 60, 70); doc.rect(o[1], yb - 3.6, 4.2, 4.2); doc.text(o[0], o[1] + 6.5, yb); });
+        y = yi + h + 2;
+      };
+      opcao(1, 'USO DA MINHA IMAGEM (FOTOGRAFIA)', 'Uso da minha foto nos cartões de aniversário produzidos pela instituição.');
+      opcao(2, 'DIVULGAÇÃO DO MEU NOME E DO MEU ANIVERSÁRIO', 'Divulgação do meu nome, cargo/setor e do dia e mês do meu aniversário em: ' + canais.join('; ') + '.');
+      y += 2;
+      par('Declaro estar ciente de que:', { negrito: true, depois: 2 });
+      [
+        'a autorização é gratuita, sem qualquer remuneração, e se destina exclusivamente às homenagens de aniversário, sem finalidade comercial;',
+        'não serão divulgados o meu ano de nascimento, a minha idade, documentos, endereço ou telefone;',
+        'os dados são tratados conforme a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018), com base no meu consentimento (art. 7º, I), em respeito ao direito à imagem (art. 5º, X, da Constituição Federal e art. 20 do Código Civil);',
+        'esta autorização vale enquanto durar o meu vínculo com a instituição e pode ser revogada a qualquer momento, por pedido ao setor responsável, sem efeito sobre as publicações feitas antes do pedido;',
+        'posso, a qualquer tempo, pedir acesso, correção ou exclusão dos meus dados (art. 18 da LGPD).'
+      ].forEach((t, i) => par(String.fromCharCode(97 + i) + ') ' + t, { tam: 9.3, recuo: 3, depois: 1.6 }));
+
+      y += 6;
+      if (y > ALT - 48) { doc.addPage(); y = 30; }
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+      doc.text((emp.cidade || '____________________') + ', ______ de ____________________ de ________.', M, y);
+      y += 17;
+      doc.setDrawColor(60, 60, 70); doc.line(105 - 45, y, 105 + 45, y);
+      doc.setFont('helvetica', 'bold'); doc.text(f.nome, 105, y + 5, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor.apply(doc, cinza);
+      doc.text('Assinatura do(a) colaborador(a) / servidor(a)', 105, y + 9.5, { align: 'center' });
+
+      const hoje = new Date().toLocaleDateString('pt-BR');
+      const n = doc.getNumberOfPages();
+      for (let i = 1; i <= n; i++) {
+        doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(150, 150, 160);
+        doc.text('Via da instituição: arquivar junto aos documentos da pessoa. Gerado pelo app Confete em ' + hoje + (n > 1 ? ' · página ' + i + ' de ' + n : '') + '.', 105, ALT - 10, { align: 'center' });
+      }
+      const nomeArq = 'Termo-de-autorizacao-' + nomeArquivo_(f.nome) + '.pdf';
+      doc.save(nomeArq);
+      if (typeof SERV === 'undefined') { // versão Apps Script: alguns navegadores bloqueiam o download direto, então oferece abrir o PDF
+        const url = String(doc.output('bloburl'));
+        abrirModal('Termo pronto', '<p>O termo de <b>' + esc(f.nome) + '</b> foi gerado. Se o download não começou, toque abaixo para abrir o PDF e imprimir.</p>' +
+          '<a class="btn btn-prim" style="width:100%;text-align:center" href="' + url + '" target="_blank" rel="noopener" download="' + nomeArq + '"><i class="fa-solid fa-file-pdf"></i> Abrir o PDF</a>');
+      }
+      toast('Termo de ' + f.nome.split(' ')[0] + ' gerado (' + nomeArq + '). Imprima, colha a assinatura e registre a escolha no cadastro.', 'ok');
+    } catch (e) { toast(msgErro(e), 'erro'); }
+  };
+  return btn ? ocupado(btn, fazer) : fazer();
 }
 
 function lerFormColaborador(f) {
@@ -3250,7 +3620,9 @@ function lerFormColaborador(f) {
     id: f.id || '', nome: $('#fNome').value.trim(), apelido: $('#fApelido').value, nascimento: $('#fNasc').value,
     cargo: $('#fCargo').value, setor: $('#fSetor').value, whatsapp: $('#fWhats').value,
     instagram: $('#fInsta').value, facebook: $('#fFace').value, msgCustom: $('#fMsg').value, ativo: $('#fAtivo').checked,
-    sexo: $('#fSexo').value, modelo: $('#fModelo').value
+    sexo: $('#fSexo').value, modelo: $('#fModelo').value,
+    autImagem: $('#fAutImg') ? $('#fAutImg').value : (f.autImagem || ''), autDivulga: $('#fAutDiv') ? $('#fAutDiv').value : (f.autDivulga || ''),
+    autData: $('#fAutData') ? $('#fAutData').value : (f.autData || '')
   };
 }
 
@@ -3285,6 +3657,10 @@ function editarFuncionario(f, aposSalvar) {
   if (f.id && f.temFoto) run('api_foto', f.id).then(u => { if (u && !foto.foto && !foto.remover) up.mostrar(u); }).catch(() => { });
   setTimeout(() => (novo ? $('#fNome') : null) && $('#fNome').focus(), 80);
   $('#fCancelar').onclick = fecharModal;
+  $('#fTermo').onclick = e => gerarTermoPDF(lerFormColaborador(f), e.currentTarget);
+  ['#fAutImg', '#fAutDiv'].forEach(s => $(s).addEventListener('change', () => {
+    if ($(s).value && !$('#fAutData').value) { const h = new Date(); $('#fAutData').value = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0'); }
+  }));
 
   $('#fSalvar').onclick = e => {
     const d = lerFormColaborador(f);
@@ -3325,6 +3701,8 @@ function assistenteCompletar(ids) {
       '<button class="btn btn-prim" id="aSalvar" style="flex:1"><i class="fa-solid fa-check"></i> Salvar e próximo</button></div>');
     fotoUploader($('#fFotoBox'), f.fotoMini || '', v => foto = v);
     $('#aSair').onclick = () => { i = ids.length; passo(); };
+    $('#fTermo').onclick = e => gerarTermoPDF(lerFormColaborador(f), e.currentTarget);
+    ['#fAutImg', '#fAutDiv'].forEach(q => $(q).addEventListener('change', () => { if ($(q).value && !$('#fAutData').value) $('#fAutData').value = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }));
     $('#aPular').onclick = () => { i++; passo(); };
     $('#aSalvar').onclick = e => {
       const d = lerFormColaborador(f);
@@ -3749,6 +4127,7 @@ function instalarPonte() {
           if (!fn) { falha(new Error('Função não disponível na versão online.')); return; }
           Promise.resolve().then(() => fn(...args)).then(ok, e => {
             if (String(e && e.message).includes('SESSAO_GOOGLE')) avisarReconectar();
+            if (String(e && e.message).includes('SESSAO_SENHA')) { fimSessaoSenha_(); return; }
             falha(e);
           });
         };
@@ -3839,6 +4218,7 @@ async function escolherNoDrive(tipo) {
 
 /* ---------------- Manuais / Ajuda ---------------- */
 const APP_NOME = 'Confete';
+window.JSPDF_LOCAL = 'vendor/jspdf.umd.min.js'; // gerador do termo em PDF, servido pelo próprio site
 const APP_LEMA = 'Cada aniversário da equipe, celebrado no dia certo';
 const MANUAIS = {
   liberacao: { arq: 'manual/liberacao.html', titulo: 'Primeiros passos', desc: 'Como começar a usar o Confete', icone: 'fa-rocket' },
@@ -3868,7 +4248,7 @@ function instalarBotaoAjuda() {
 function ajustarTextoUsuarios() {
   const d = document.querySelector('#pUsuarios .dica');
   document.querySelectorAll('.dica').forEach(x => { if (/Envio automático ou/.test(x.innerHTML)) x.innerHTML = x.innerHTML.replace('Mensagens, Envio automático ou WhatsApp', 'Mensagens ou WhatsApp'); });
-  if (d && /redefinir a senha/.test(d.innerHTML)) d.innerHTML = 'Cada pessoa da equipe entra com a <b>própria conta Google</b> e um <b>PIN</b>. Use os botões para <b>editar</b>, <b>pedir PIN novo</b>, <b>bloquear/liberar</b> (interruptor) ou <b>remover</b>.<br><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.';
+  if (d && /redefinir a senha/.test(d.innerHTML)) d.innerHTML = 'Cada pessoa entra com a <b>própria conta Google</b> e um <b>PIN</b>, ou com <b>usuário e senha</b> criados por você (sem Gmail). Use os botões para <b>editar</b>, <b>trocar a senha/PIN</b>, <b>bloquear/liberar</b> (interruptor) ou <b>remover</b>.<br><b>Administrador</b>: acesso total, inclusive criar contas. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.';
 }
 new MutationObserver(ajustarTextoUsuarios).observe(document.documentElement, { childList: true, subtree: true });
 
@@ -3935,12 +4315,15 @@ function telaInicio(aviso) {
   telaEntrada(
     '<p class="cartao-sobre">Bem-vindo(a)</p>' +
     '<h2 class="cartao-titulo">Entre para começar</h2>' +
-    '<p class="sub">Use a sua conta Google. Não precisa criar senha nova.</p>' +
+    '<p class="sub">Use a sua conta Google ou o usuário e a senha que o administrador da empresa criou para você.</p>' +
     '<button class="btn-google" id="btnGoogle">' + LOGO_GOOGLE + '<span>Continuar com o Google</span></button>' +
+    '<div class="ou"><span>ou</span></div>' +
+    '<button class="btn-senha" id="btnSenha"><i class="fa-solid fa-key"></i><span>Entrar com usuário e senha</span></button>' +
     '<div class="nota-segura"><i class="fa-solid fa-lock"></i><span>Os dados da empresa ficam <b>no seu Google Drive</b>. O app só abre os arquivos que ele mesmo cria ou que você escolher.</span></div>' +
     '<a class="primeira-vez" href="' + MANUAIS.liberacao.arq + '" target="_blank" rel="noopener"><i class="fa-solid fa-rocket"></i> Primeira vez aqui? <b>Veja como começar</b></a>',
     { hero: true });
   if (aviso) toast(aviso, 'aviso');
+  $('#btnSenha').onclick = () => telaSenha();
   $('#btnGoogle').onclick = e => ocupado(e.currentTarget, async () => {
     try {
       await pedirToken('select_account');
@@ -3949,6 +4332,50 @@ function telaInicio(aviso) {
       await telaEmpresas();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
+}
+
+/* ---------------- Entrar com usuário e senha (sem conta Google) ---------------- */
+function telaSenha(aviso) {
+  LIBERADO_UI = true;
+  const codigo = LS.ler('codigo') || '';
+  const m = LS.ler('marca'); if (m && codigo) aplicarMarca(m);
+  telaEntrada(
+    '<p class="cartao-sobre"><i class="fa-solid fa-key"></i> Usuário e senha</p>' +
+    '<h2 class="cartao-titulo">Entrar na empresa</h2>' +
+    '<p class="sub">Use o usuário e a senha que o administrador criou para você. Não precisa de Gmail.</p>' +
+    '<div class="campos-senha">' +
+    '<label for="sCodigo">Código da empresa</label><input id="sCodigo" autocapitalize="characters" autocomplete="organization" maxlength="12" placeholder="Ex.: K7M2QX" value="' + esc(codigo) + '">' +
+    '<label for="sUsuario">Usuário</label><input id="sUsuario" autocapitalize="none" autocomplete="username" spellcheck="false" placeholder="Ex.: maria.rh" value="' + esc(LS.ler('ultimoUsuario') || '') + '">' +
+    '<label for="sSenha">Senha</label><div class="senha-caixa"><input id="sSenha" type="password" autocomplete="current-password" placeholder="Sua senha">' +
+    '<button type="button" class="ver-senha" id="sVer" aria-label="Mostrar a senha"><i class="fa-solid fa-eye"></i></button></div>' +
+    '</div>' +
+    '<button class="btn btn-prim" id="sEntrar" style="padding:13px"><i class="fa-solid fa-right-to-bracket"></i> Entrar</button>' +
+    '<p class="campo-dica" style="text-align:left">Esqueceu a senha? Peça ao administrador da empresa para criar uma nova. O código da empresa também é passado por ele.</p>' +
+    '<button class="btn btn-sec btn-peq" id="sVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>');
+  if (aviso) toast(aviso, 'aviso');
+  setTimeout(() => { const alvo = !codigo ? $('#sCodigo') : !$('#sUsuario').value ? $('#sUsuario') : $('#sSenha'); alvo && alvo.focus(); }, 60);
+  $('#sVer').onclick = () => { const i = $('#sSenha'); i.type = i.type === 'password' ? 'text' : 'password'; $('#sVer').innerHTML = '<i class="fa-solid fa-eye' + (i.type === 'text' ? '-slash' : '') + '"></i>'; };
+  $('#sVoltar').onclick = () => telaInicio();
+  const entrar = () => {
+    const c = $('#sCodigo').value.trim().toUpperCase(), u = $('#sUsuario').value.trim().toLowerCase(), pw = $('#sSenha').value;
+    if (!c) return toast('Informe o código da empresa.', 'aviso');
+    if (!u) return toast('Informe o seu usuário.', 'aviso');
+    if (!pw) return toast('Informe a sua senha.', 'aviso');
+    ocupado($('#sEntrar'), async () => {
+      try {
+        await entrarComSenha_(c, u, pw);
+        LS.gravar('codigo', SENHA.codigo); LS.gravar('ultimoUsuario', u); LS.gravar('senha', SENHA);
+        toast('Bem-vindo(a), ' + String(SENHA.usuario.nome || u).split(' ')[0] + '!', 'ok');
+        await entrou();
+      } catch (e) { sairSenha_(); toast(msgErro(e), 'erro'); $('#sSenha').value = ''; $('#sSenha').focus(); }
+    });
+  };
+  $('#sEntrar').onclick = entrar;
+  ['#sCodigo', '#sUsuario', '#sSenha'].forEach(q => $(q).addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); }));
+}
+function fimSessaoSenha_(aviso) {
+  LS.apagar('senha'); sairSenha_(); fecharModal();
+  telaSenha(aviso || 'Sua sessão terminou. Entre de novo com o seu usuário e senha.');
 }
 
 async function telaEmpresas(forcarLista) {
@@ -4116,7 +4543,7 @@ async function entrou() {
   await iniciar();
   // stories automáticos: prepara os cartões dos próximos dias em segundo plano
   setTimeout(() => { roboSincronizar_(false).catch(e => console.warn('robô:', e.message)); }, 5000);
-  setTimeout(() => { roboRegistrarEmpresa_().catch(e => console.warn('robô:', e.message)); }, 2500);
+  if (!modoSenha_()) setTimeout(() => { roboRegistrarEmpresa_().catch(e => console.warn('robô:', e.message)); }, 2500);
 }
 
 
@@ -4615,10 +5042,39 @@ mostrarSetup = async function () {
 };
 
 /* ---------------- Substituições de telas do Script.html ---------------- */
-mostrarLogin = function (aviso) { SESSAO.ok = false; telaPin(aviso); };
-sair = function () { SESSAO.ok = false; fecharModal(); telaPin('App bloqueado. Digite o PIN para voltar.'); };
+mostrarLogin = function (aviso) { if (modoSenha_()) return fimSessaoSenha_(aviso); SESSAO.ok = false; telaPin(aviso); };
+sair = function () {
+  if (modoSenha_()) { LS.apagar('senha'); sairSenha_(); fecharModal(); return telaSenha('Você saiu. Até logo!'); }
+  SESSAO.ok = false; fecharModal(); telaPin('App bloqueado. Digite o PIN para voltar.');
+};
+
+function minhaContaSenha_() {
+  abrirModal('Minha conta',
+    '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub"><i class="fa-solid fa-key"></i> Usuário: ' + esc(EU.usuario) + ' · empresa ' + esc(SENHA.codigo) + '</span></p>' +
+    (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar equipe</button>' : '') +
+    '<h4 class="sec">Trocar senha</h4>' +
+    '<label>Senha atual</label><input type="password" id="mAtual" autocomplete="current-password">' +
+    '<div class="grade2"><div><label>Nova senha</label><input type="password" id="mNova" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label>Repita</label><input type="password" id="mNova2" autocomplete="new-password"></div></div>' +
+    '<button class="btn btn-sec" id="mSalvar" style="width:100%;margin-top:8px"><i class="fa-solid fa-key"></i> Salvar nova senha</button>' +
+    '<h4 class="sec">Sessão</h4>' +
+    '<button class="btn btn-perigo" id="mSairSenha" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>' +
+    '<p style="margin-top:14px"><a href="#" id="mAjuda" class="sub"><i class="fa-solid fa-circle-question"></i> Guias do app</a></p>');
+  $('#mAjuda').onclick = e => { e.preventDefault(); abrirAjuda(); };
+  if ($('#mUsuarios')) $('#mUsuarios').onclick = () => irParaAjustes('usuarios');
+  $('#mSairSenha').onclick = sair;
+  $('#mSalvar').onclick = e => {
+    const a = $('#mAtual').value, n = $('#mNova').value;
+    if (n.length < 6) return toast('A nova senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    if (n !== $('#mNova2').value) return toast('As senhas novas não conferem.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_trocarSenha', a, n); toast('Senha alterada!', 'ok'); fecharModal(); } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
 
 minhaConta = function () {
+  if (modoSenha_()) return minhaContaSenha_();
   abrirModal('Minha conta',
     '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub">' + esc(EU.usuario) + '</span></p>' +
     (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar equipe</button>' : '') +
@@ -4649,22 +5105,54 @@ minhaConta = function () {
 };
 
 /* Equipe: na versão online cada pessoa entra com a PRÓPRIA conta Google (e-mail) e cria o próprio PIN */
+let SENHA_ST = null;
+function caixaAcessoSenha_(st) {
+  if (!st.robo) return '<div class="caixa-senha"><b><i class="fa-solid fa-key"></i> Acesso com usuário e senha</b><p class="sub">Ainda não disponível: o desenvolvedor precisa publicar o robô do app.</p></div>';
+  if (!st.ativo) return '<div class="caixa-senha"><b><i class="fa-solid fa-key"></i> Acesso com usuário e senha (sem Gmail)</b>' +
+    '<p class="sub">Crie contas com usuário e senha para quem não tem ou não quer usar uma conta Google (RH, diretoria…). Cada pessoa entra com o código da empresa, o usuário e a senha.</p>' +
+    (st.podeMudar ? '<button class="btn btn-prim btn-peq" id="senhaLigar"><i class="fa-solid fa-toggle-on"></i> Ligar o acesso com senha</button>' : '<p class="sub">Peça a um administrador com conta Google para ligar.</p>') + '</div>';
+  return '<div class="caixa-senha on"><b><i class="fa-solid fa-key"></i> Acesso com usuário e senha: ligado</b>' +
+    '<div class="codigo-emp"><span>Código da empresa</span><strong id="senhaCodigo">' + esc(st.codigo) + '</strong></div>' +
+    '<label>Link de entrada da equipe (já leva o código)</label>' +
+    '<div style="display:flex;gap:6px"><input readonly id="senhaLink" value="' + esc(st.link) + '"><button class="btn btn-sec btn-peq" id="senhaCopiar" title="Copiar o link"><i class="fa-solid fa-copy"></i></button>' +
+    '<button class="btn btn-whats btn-peq" id="senhaWhats" title="Enviar pelo WhatsApp"><i class="fa-brands fa-whatsapp"></i></button></div>' +
+    '<p class="campo-dica">Para criar uma conta, toque em <b>Adicionar pessoa</b> e escolha <b>Usuário e senha</b>.</p>' +
+    (st.podeMudar ? '<button class="btn btn-sec btn-peq" id="senhaDesligar"><i class="fa-solid fa-toggle-off"></i> Desligar o acesso com senha</button>' : '') + '</div>';
+}
+function ligarCaixaSenha_() {
+  if ($('#senhaLigar')) $('#senhaLigar').onclick = async e => {
+    const b = e.currentTarget;
+    if (!await confirmar('Ligar o acesso com usuário e senha?', 'Quem entra com senha não usa conta Google, então o robô do app abre os dados por essa pessoa. Para isso, a pasta da empresa no seu Drive será compartilhada com a conta do desenvolvedor do app (' + (SENHA_ST.conta || 'desenvolvedor') + '). O robô só deixa cada pessoa chegar aos dados desta empresa. Você pode desligar quando quiser.', 'Ligar')) return;
+    ocupado(b, async () => { try { await run('api_senhaAtivar'); toast('Acesso com senha ligado. Agora crie as contas da equipe.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  };
+  if ($('#senhaDesligar')) $('#senhaDesligar').onclick = async e => {
+    const b = e.currentTarget;
+    if (!await confirmar('Desligar o acesso com senha?', 'Ninguém mais consegue entrar com usuário e senha (as contas continuam guardadas e voltam a funcionar se você ligar de novo). A pasta deixa de ser compartilhada com a conta do desenvolvedor.', 'Desligar', true)) return;
+    ocupado(b, async () => { try { await run('api_senhaDesativar'); toast('Acesso com senha desligado.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  };
+  if ($('#senhaCopiar')) $('#senhaCopiar').onclick = () => { $('#senhaLink').select(); try { navigator.clipboard.writeText(SENHA_ST.link); } catch (er) { document.execCommand('copy'); } toast('Link copiado.', 'ok'); };
+  if ($('#senhaWhats')) $('#senhaWhats').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent('Para entrar no app Confete da nossa empresa, abra: ' + SENHA_ST.link + '\nCódigo da empresa: ' + SENHA_ST.codigo + '\nUse o usuário e a senha que eu te passar.'), '_blank');
+}
+
 carregarUsuarios = async function () {
   const box = $('#listaUsuarios');
   try {
-    USUARIOS = await run('api_listarUsuarios');
+    const [lista, st] = await Promise.all([run('api_listarUsuarios'), run('api_senhaStatus').catch(() => ({ robo: false }))]);
+    USUARIOS = lista; SENHA_ST = st;
     const admins = USUARIOS.filter(u => u.perfil === 'ADMIN' && u.ativo).length;
-    box.innerHTML = '<p class="sub">' + USUARIOS.length + ' pessoa(s) · ' + admins + ' administrador(es) ativo(s)</p>' +
+    box.innerHTML = caixaAcessoSenha_(st) + '<p class="sub">' + USUARIOS.length + ' pessoa(s) · ' + admins + ' administrador(es) ativo(s)</p>' +
       USUARIOS.map(u =>
         '<div class="usuario-item' + (u.ativo ? '' : ' inativo') + '" data-u="' + esc(u.usuario) + '">' +
         '<div class="usuario-cab"><div class="avatar">' + esc(iniciais(u.nome)) + '</div>' +
         '<div class="info"><b>' + esc(u.nome) + (u.eu ? ' <span class="perfil" style="background:#E7F8EE;color:#11793F">você</span>' : '') + '</b>' +
-        '<small>' + esc(u.usuario) + ' · <span class="perfil">' + (u.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span></small>' +
-        '<small>' + (u.semPin ? '⏳ Ainda não criou o PIN' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou')) + '</small></div>' +
+        '<small>' + (u.tipo === 'senha' ? '<i class="fa-solid fa-key"></i> ' : '<i class="fa-brands fa-google"></i> ') + esc(u.usuario) + ' · <span class="perfil">' + (u.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span></small>' +
+        '<small>' + (u.tipo === 'senha' ? (u.semPin ? '⏳ Sem senha definida' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou')) : (u.semPin ? '⏳ Ainda não criou o PIN' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou'))) + '</small></div>' +
         (u.eu ? '' : '<div><label class="sw"><input type="checkbox" data-uativo' + (u.ativo ? ' checked' : '') + '><span></span></label><div class="sw-rot">' + (u.ativo ? 'Ativo' : 'Bloqueado') + '</div></div>') + '</div>' +
         '<div class="usuario-acoes">' +
         '<button class="btn btn-sec btn-peq" data-uacao="editar"><i class="fa-solid fa-pen"></i> Editar</button>' +
-        (u.eu ? '<button class="btn btn-sec btn-peq" data-uacao="pin"><i class="fa-solid fa-key"></i> Trocar meu PIN</button>' : '<button class="btn btn-sec btn-peq" data-uacao="reset"><i class="fa-solid fa-rotate"></i> Pedir PIN novo</button>') +
+        (u.eu ? '<button class="btn btn-sec btn-peq" data-uacao="pin"><i class="fa-solid fa-key"></i> ' + (u.tipo === 'senha' ? 'Trocar minha senha' : 'Trocar meu PIN') + '</button>'
+          : u.tipo === 'senha' ? '<button class="btn btn-sec btn-peq" data-uacao="novasenha"><i class="fa-solid fa-key"></i> Nova senha</button>'
+          : '<button class="btn btn-sec btn-peq" data-uacao="reset"><i class="fa-solid fa-rotate"></i> Pedir PIN novo</button>') +
         (u.eu ? '' : '<button class="btn btn-perigo btn-peq" data-uacao="excluir"><i class="fa-solid fa-trash"></i> Remover</button>') +
         '</div></div>').join('');
     box.querySelectorAll('[data-u]').forEach(el => {
@@ -4673,12 +5161,13 @@ carregarUsuarios = async function () {
         const a = b.dataset.uacao;
         if (a === 'editar') editarUsuario(u);
         if (a === 'pin') minhaConta();
+        if (a === 'novasenha') novaSenhaUsuario_(u);
         if (a === 'reset') {
           if (!await confirmar('Pedir PIN novo para ' + u.nome + '?', 'O PIN atual deixa de valer. No próximo acesso, a pessoa entra com a conta Google dela e cria um PIN novo.', 'Pedir PIN novo')) return;
           ocupado(b, async () => { try { await run('api_redefinirSenha', u.usuario); toast('Pronto. ' + u.nome + ' vai criar um PIN novo no próximo acesso.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
         }
         if (a === 'excluir') {
-          if (!await confirmar('Remover ' + u.nome + ' da equipe?', 'A pessoa perde o acesso ao app e à pasta desta empresa no Google Drive.', 'Remover', true)) return;
+          if (!await confirmar('Remover ' + u.nome + ' da equipe?', u.tipo === 'senha' ? 'A conta de usuário e senha é apagada e a pessoa não consegue mais entrar.' : 'A pessoa perde o acesso ao app e à pasta desta empresa no Google Drive.', 'Remover', true)) return;
           ocupado(b, async () => { try { await run('api_excluirUsuario', u.usuario); toast(u.nome + ' foi removido(a) da equipe.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
         }
       });
@@ -4690,35 +5179,98 @@ carregarUsuarios = async function () {
         catch (er) { sw.checked = !sw.checked; sw.disabled = false; toast(msgErro(er), 'erro'); }
       };
     });
+    ligarCaixaSenha_();
   } catch (e) { box.innerHTML = '<p class="dica">' + esc(msgErro(e)) + '</p>'; }
 };
 
+function novaSenhaUsuario_(u) {
+  abrirModal('Nova senha para ' + u.nome,
+    '<p class="dica">A senha atual de <b>' + esc(u.usuario) + '</b> deixa de valer. Passe a nova senha para a pessoa; ela pode trocar depois em <b>Minha conta</b>.</p>' +
+    '<div class="grade2"><div><label>Nova senha</label><input type="text" id="nsSenha" autocomplete="off" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label>&nbsp;</label><button class="btn btn-sec" id="nsGerar" style="width:100%"><i class="fa-solid fa-dice"></i> Gerar uma</button></div></div>' +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="nsCancelar">Cancelar</button><button class="btn btn-prim" id="nsSalvar" style="flex:1"><i class="fa-solid fa-key"></i> Salvar nova senha</button></div>');
+  $('#nsGerar').onclick = () => { $('#nsSenha').value = senhaAleatoria_(); };
+  $('#nsCancelar').onclick = fecharModal;
+  $('#nsSalvar').onclick = e => {
+    const pw = $('#nsSenha').value;
+    if (pw.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_definirSenhaUsuario', u.usuario, pw); fecharModal(); toast('Nova senha de ' + u.nome + ' salva. Passe para a pessoa: ' + pw, 'ok'); carregarUsuarios(); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+function senhaAleatoria_() {
+  const L = 'abcdefghjkmnpqrstuvwxyz23456789'; const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return Array.from(a, b => L[b % L.length]).join('');
+}
+
 editarUsuario = function (u) {
   const novo = !u;
-  u = u || { perfil: 'OPERADOR', ativo: true };
+  u = u || { perfil: 'OPERADOR', ativo: true, tipo: '' };
+  const senhaLigada = !!(SENHA_ST && SENHA_ST.ativo);
+  const soSenha = modoSenha_();
+  let tipo = novo ? (soSenha || (senhaLigada && !SENHA_ST.podeMudar) ? 'senha' : (senhaLigada ? 'senha' : 'google')) : u.tipo;
+  const escolhaTipo = novo && senhaLigada && !soSenha;
   abrirModal(novo ? 'Adicionar pessoa à equipe' : 'Editar pessoa',
-    (novo ? '<p class="dica">Informe a <b>conta Google</b> (Gmail) da pessoa. O app compartilha a pasta da empresa com ela e o Google envia um e-mail com o link do app. No primeiro acesso, ela entra com essa conta e cria o próprio PIN.</p>' : '') +
+    (escolhaTipo ? '<label>Como a pessoa vai entrar</label><div class="tipo-acesso">' +
+      '<label><input type="radio" name="uTipo" value="senha"' + (tipo === 'senha' ? ' checked' : '') + '><span><i class="fa-solid fa-key"></i><b>Usuário e senha</b><small>Sem Gmail. Você cria a senha.</small></span></label>' +
+      '<label><input type="radio" name="uTipo" value="google"' + (tipo === 'google' ? ' checked' : '') + '><span><i class="fa-brands fa-google"></i><b>Conta Google</b><small>A pessoa entra com o Gmail dela e um PIN.</small></span></label></div>' : '') +
+    (novo && !senhaLigada && !soSenha ? '<p class="dica">Informe a <b>conta Google</b> (Gmail) da pessoa. O app compartilha a pasta da empresa com ela e o Google envia um e-mail com o link do app. Quer criar contas <b>com usuário e senha</b>, sem Gmail? Ligue o acesso com senha no alto da tela Equipe.</p>' : '') +
     '<label>Nome</label><input id="uNome" value="' + esc(u.nome) + '" placeholder="Ex.: Maria Souza">' +
-    '<label>E-mail Google <span class="obrig">*</span></label><input id="uLogin" type="email" autocapitalize="none" value="' + esc(u.usuario) + '"' + (novo ? '' : ' disabled') + ' placeholder="maria@gmail.com">' +
+    '<div id="uCampoGoogle"><label>E-mail Google <span class="obrig">*</span></label><input id="uLogin" type="email" autocapitalize="none" value="' + esc(u.tipo !== 'senha' ? (u.usuario || '') : '') + '"' + (novo ? '' : ' disabled') + ' placeholder="maria@gmail.com"></div>' +
+    '<div id="uCampoSenha"><label>Usuário (para entrar) <span class="obrig">*</span></label><input id="uLoginS" autocapitalize="none" spellcheck="false" value="' + esc(u.tipo === 'senha' ? u.usuario : '') + '"' + (novo ? '' : ' disabled') + ' placeholder="Ex.: maria.rh">' +
+    (novo ? '<div class="campo-dica">Letras minúsculas, números, ponto ou hífen. Sem espaços nem acentos.</div>' : '') +
+    '<div class="grade2"><div><label>' + (novo ? 'Senha <span class="obrig">*</span>' : 'Nova senha (opcional)') + '</label><input id="uSenha" type="text" autocomplete="off" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label>&nbsp;</label><button class="btn btn-sec" id="uGerar" style="width:100%" type="button"><i class="fa-solid fa-dice"></i> Gerar uma</button></div></div></div>' +
     '<label>Perfil</label><select id="uPerfil"' + (u.eu ? ' disabled' : '') + '>' +
     '<option value="OPERADOR"' + (u.perfil === 'OPERADOR' ? ' selected' : '') + '>Operador – envia mensagens e cadastra colaboradores</option>' +
-    '<option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador – acesso total</option></select>' +
+    '<option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador – acesso total, inclusive criar contas</option></select>' +
     (u.eu ? '' : '<div class="switch-linha"><span><b>Ativo</b></span><label class="sw"><input type="checkbox" id="uAtivo"' + (u.ativo ? ' checked' : '') + '><span></span></label></div>') +
     '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="uCancelar">Cancelar</button>' +
-    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> ' + (novo ? 'Adicionar e enviar convite' : 'Salvar') + '</button></div>');
+    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> <span id="uSalvarTxt"></span></button></div>');
+  const mostrar = () => {
+    $('#uCampoGoogle').hidden = tipo !== 'google'; $('#uCampoSenha').hidden = tipo !== 'senha';
+    $('#uSalvarTxt').textContent = !novo ? 'Salvar' : tipo === 'senha' ? 'Criar conta' : 'Adicionar e enviar convite';
+  };
+  document.querySelectorAll('[name=uTipo]').forEach(r => r.onchange = () => { tipo = r.value; mostrar(); });
+  mostrar();
+  $('#uGerar').onclick = () => { $('#uSenha').value = senhaAleatoria_(); };
   $('#uCancelar').onclick = fecharModal;
   $('#uSalvar').onclick = e => {
-    const d = { editando: !novo, usuario: $('#uLogin').value.trim().toLowerCase(), nome: $('#uNome').value, perfil: u.eu ? u.perfil : $('#uPerfil').value, ativo: u.eu ? true : $('#uAtivo').checked };
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.usuario)) return toast('Informe um e-mail válido.', 'aviso');
+    const d = { editando: !novo, tipo: tipo, nome: $('#uNome').value, perfil: u.eu ? u.perfil : $('#uPerfil').value, ativo: u.eu ? true : $('#uAtivo').checked };
+    if (tipo === 'senha') {
+      d.usuario = $('#uLoginS').value.trim().toLowerCase(); d.senha = $('#uSenha').value;
+      if (!/^[a-z0-9._-]{3,30}$/.test(d.usuario)) return toast('Usuário: de 3 a 30 letras minúsculas, números, ponto ou hífen, sem espaços.', 'aviso');
+      if (novo && d.senha.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'aviso');
+      if (!novo && d.senha && d.senha.length < 6) return toast('A nova senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    } else {
+      d.usuario = $('#uLogin').value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.usuario)) return toast('Informe um e-mail válido.', 'aviso');
+    }
     ocupado(e.currentTarget, async () => {
       try {
         const r = await run('api_salvarUsuario', d);
-        toast(novo ? (r.aviso || d.usuario + ' foi adicionado(a). O Google enviou o convite por e-mail.') : 'Alterações salvas.', r.aviso ? 'aviso' : 'ok');
         fecharModal(); carregarUsuarios();
+        if (tipo === 'senha' && novo) return contaCriada_(d, r);
+        toast(novo ? (r.aviso || d.usuario + ' foi adicionado(a). O Google enviou o convite por e-mail.') : (d.senha ? 'Alterações e nova senha salvas.' : 'Alterações salvas.'), r.aviso ? 'aviso' : 'ok');
       } catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
 };
+/** Mostra os dados de acesso da conta criada, prontos para passar à pessoa. */
+function contaCriada_(d, r) {
+  const txt = 'Seu acesso ao app Confete:\n' + r.link + '\nCódigo da empresa: ' + r.codigo + '\nUsuário: ' + d.usuario + '\nSenha: ' + d.senha + '\n(troque a senha em Minha conta depois de entrar)';
+  abrirModal('Conta criada ✅',
+    '<p>Passe estes dados para <b>' + esc(d.nome || d.usuario) + '</b>:</p>' +
+    '<div class="dados-acesso"><div><span>Link</span><b>' + esc(r.link) + '</b></div><div><span>Código da empresa</span><b>' + esc(r.codigo) + '</b></div>' +
+    '<div><span>Usuário</span><b>' + esc(d.usuario) + '</b></div><div><span>Senha</span><b>' + esc(d.senha) + '</b></div></div>' +
+    '<p class="campo-dica">Por segurança, o app não mostra esta senha de novo. Se a pessoa esquecer, use <b>Nova senha</b>.</p>' +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn btn-sec" id="ccCopiar"><i class="fa-solid fa-copy"></i> Copiar</button>' +
+    '<button class="btn btn-whats" id="ccWhats" style="flex:1"><i class="fa-brands fa-whatsapp"></i> Enviar pelo WhatsApp</button></div>');
+  $('#ccCopiar').onclick = () => { try { navigator.clipboard.writeText(txt); toast('Dados copiados.', 'ok'); } catch (e) { toast('Não consegui copiar. Selecione e copie à mão.', 'aviso'); } };
+  $('#ccWhats').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+}
 
 /* Ajustes: tira o que não existe na versão online e acrescenta a importação */
 const renderAjustesOriginal = renderAjustes;
@@ -4789,6 +5341,16 @@ boot = async function () {
     });
     return;
   }
+  // Link de entrada da equipe (#equipe=CODIGO): leva direto ao login com usuário e senha
+  const mEq = /#equipe=([A-Za-z0-9]{4,12})/.exec(location.hash);
+  if (mEq) { LS.gravar('codigo', mEq[1].toUpperCase()); history.replaceState(null, '', location.pathname); LS.apagar('senha'); return telaSenha(); }
+  // Sessão de usuário e senha ainda válida neste aparelho: entra direto
+  const ss = LS.ler('senha');
+  if (ss && ss.sessao && ss.exp > Date.now()) {
+    try { SENHA = ss; await retomarSenha_(); return await entrou(); }
+    catch (e) { LS.apagar('senha'); sairSenha_(); return telaSenha(String(e.message).includes('SESSAO_SENHA') ? 'Sua sessão terminou. Entre de novo.' : msgErro(e)); }
+  }
+  if (ss) LS.apagar('senha');
   if (conta && conta.email && emp && emp.id) { G.email = conta.email; G.nome = conta.nome; return telaPin(); }
   if (conta && conta.email && tokenValido()) { G.email = conta.email; return telaEmpresas(); }
   telaInicio();
