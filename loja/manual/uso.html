@@ -33,6 +33,8 @@
       <li><a href="#pin">PIN e segurança</a></li>
       <li><a href="#backup">Cópias de segurança (backup)</a></li>
       <li><a href="#redes">Redes sociais e stories automáticos</a></li>
+      <li><a href="#autorizacao">Autorização de imagem e termo (assinatura digital)</a></li>
+      <li><a href="#senhas">Contas com usuário e senha (sem Gmail)</a></li>
     </ol>
   </nav>
 
@@ -99,6 +101,7 @@
           <li><b>Cargo</b> e <b>Setor</b> aparecem no cartão.</li>
           <li><b>WhatsApp</b> (com DDD), <b>Instagram</b> e <b>Facebook</b> são usados para enviar a mensagem direto para a pessoa.</li>
           <li><b>Modelo do cartão</b>: deixe "Padrão da empresa", a não ser que essa pessoa precise de um modelo diferente.</li>
+          <li><b>Autorização de imagem e divulgação</b>: no fim do formulário. Registre o que a pessoa autorizou ou colha a assinatura digital dela (veja o <a href="#autorizacao">capítulo 12</a>).</li>
         </ol>
         <p>Toque em <span class="btn-ex verde"><i class="fa-solid fa-check"></i> Salvar</span>. Aparece a mensagem de sucesso e a pessoa entra na lista.</p>
       </div>
@@ -111,10 +114,11 @@
         <p>Na tela <b>Cadastro</b>, cada pessoa tem os botões:</p>
         <ul class="acoes">
           <li><span class="btn-ex"><i class="fa-solid fa-pen"></i> Editar</span>: altera os dados ou a foto. Tocar no nome também abre o cadastro, e na tela <b>Próximos</b> também.</li>
+          <li><span class="btn-ex" style="background:#FFF1F2;border-color:#FECDD3;color:#BE123C"><i class="fa-solid fa-file-pdf"></i> Termo</span>: colhe a autorização de imagem, com assinatura digital ou em PDF para imprimir (<a href="#autorizacao">capítulo 12</a>).</li>
           <li><b>Interruptor Ativo/Inativo</b>: use para quem <b>saiu da empresa</b>. A pessoa deixa de receber mensagens, mas o cadastro e o histórico continuam guardados.</li>
           <li><span class="btn-ex" style="background:#FDECEC;border-color:#F6C9C9;color:#C0392B"><i class="fa-solid fa-trash"></i> Excluir</span>: apaga o cadastro de vez.</li>
         </ul>
-        <p>Use a <b>busca</b> e os filtros <b>Todos / Ativos / Desativados</b> para achar alguém rápido.</p>
+        <p>Use a <b>busca</b> e os filtros <b>Todos / Ativos / Desativados / Cadastro incompleto / Sem foto / Sem autorização</b> para achar alguém rápido.</p>
         <div class="caixa dica"><i class="fa-solid fa-file-import"></i><div>Já tem uma planilha antiga com os aniversariantes? Em <i>Ajustes › Empresa</i>, no fim da página, use <b>Trazer dados de uma planilha antiga</b>.</div></div>
       </div>
     </div>
@@ -255,7 +259,7 @@
     <h2><span class="num">8</span> Convidar a equipe do RH</h2>
     <div class="par">
       <div>
-        <p>Cada pessoa do RH usa a <b>própria conta Google</b> e o próprio PIN. Os convidados <b>não</b> precisam pedir liberação ao desenvolvedor.</p>
+        <p>Cada pessoa do RH usa a <b>própria conta Google</b> e o próprio PIN. Os convidados <b>não</b> precisam pedir liberação ao desenvolvedor. Quem não tem Gmail pode receber uma <a href="#senhas">conta com usuário e senha</a> (capítulo 13).</p>
         <ol class="acoes">
           <li>Vá em <i>Ajustes › Usuários</i> e toque em <b>Adicionar pessoa</b>.</li>
           <li>Informe o <b>nome</b> e o <b>e-mail Google</b> (Gmail) da pessoa.</li>
@@ -413,6 +417,105 @@
         <div class="caixa atencao"><i class="fa-solid fa-calendar-day"></i><div>Os cartões dos próximos 45 dias são preparados quando <b>alguém da equipe abre o app</b>. Se ninguém abrir por muito tempo, o robô manda um <b>e-mail de aviso</b>. Ele também avisa por e-mail se o acesso ao Instagram expirar.</div></div>
         <div class="caixa dica"><i class="fa-solid fa-power-off"></i><div><b>Desligar:</b> desligue a chave e salve (o robô apaga a chave do WhatsApp). <b>Desconectar</b> apaga também o acesso ao Instagram. As duas ações pedem confirmação.</div></div>
       </div>
+    </div>
+  </section>
+
+  <!-- 12 -->
+  <section class="passo" id="autorizacao">
+    <h2><span class="num">12</span> Autorização de imagem e termo</h2>
+    <p>Para publicar a foto e o aniversário de alguém (grupo, stories e redes sociais da empresa), é preciso a <b>autorização da pessoa</b>, como pede a LGPD (Lei nº 13.709/2018). O app colhe essa autorização de dois jeitos: com <b>assinatura digital</b> no próprio aparelho, ou com o termo em PDF para <b>assinar no papel</b>.</p>
+    <div class="par">
+      <div>
+        <h3>Assinar digitalmente (recomendado)</h3>
+        <ol class="acoes">
+          <li>No <b>Cadastro</b>, toque em <span class="btn-ex"><i class="fa-solid fa-file-pdf"></i> Termo</span> na pessoa e escolha <b>Assinar digitalmente agora</b>. Também dá para abrir pelo cadastro dela, em <b>Assinar digitalmente agora</b>.</li>
+          <li>Entregue o aparelho (celular, tablet ou computador) para a pessoa. Ela pode tocar em <b>Ler o termo completo</b>.</li>
+          <li>Ela marca <b>Autorizo</b> ou <b>Não autorizo</b> nos dois itens, informa o CPF e o RG se quiser, <b>assina com o dedo</b> (ou com o mouse) no quadro e confirma que leu.</li>
+          <li>Toque em <b>Assinar e salvar</b>.</li>
+        </ol>
+        <div class="caixa ok"><i class="fa-solid fa-circle-check"></i><div><b>O app faz o resto sozinho:</b> gera o PDF com as opções marcadas e a assinatura, guarda na pasta <b>Termos assinados</b> do Google Drive da empresa e preenche a autorização e a data no cadastro. A pessoa ganha a etiqueta <b>✍️ termo assinado</b>.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-30-assinar.png" alt="Tela de assinatura digital do termo"><figcaption>Assinatura com o dedo</figcaption></figure>
+    </div>
+    <div class="par inv">
+      <div>
+        <h3>O termo assinado</h3>
+        <p>O PDF traz o logo e os dados da empresa, a identificação da pessoa, as opções marcadas com X, a data por extenso e a assinatura. Embaixo fica o registro da assinatura eletrônica: <b>data e hora</b>, <b>quem colheu</b> (o usuário do app) e um <b>código de verificação</b>.</p>
+        <ul class="acoes">
+          <li>Para ver ou baixar depois: <b>Termo › Ver o termo assinado</b>, ou o botão no cadastro da pessoa.</li>
+          <li>Se a pessoa mudar de ideia, basta assinar de novo: o novo termo passa a valer e o anterior continua guardado na pasta.</li>
+        </ul>
+        <div class="caixa atencao"><i class="fa-solid fa-scale-balanced"></i><div>É uma <b>assinatura eletrônica simples</b>, aceita para autorizações como esta. O texto do termo é um modelo: se a empresa tiver setor jurídico (numa Câmara, a procuradoria), peça uma revisão antes de começar a usar.</div></div>
+      </div>
+      <figure class="tela"><img src="img/m2-31-termo-assinado.png" alt="Termo assinado digitalmente em PDF"><figcaption>Termo assinado (PDF)</figcaption></figure>
+    </div>
+    <div class="par">
+      <div>
+        <h3>Assinar no papel</h3>
+        <ol class="acoes">
+          <li>Em <b>Termo</b>, escolha <b>PDF para imprimir</b>. O arquivo <b>Termo-de-autorizacao-Nome.pdf</b> é baixado com os dados da empresa e da pessoa.</li>
+          <li>Imprima, peça para a pessoa marcar as opções, datar e assinar. Guarde a via no RH.</li>
+          <li>No cadastro, registre o que ela marcou em <b>Uso da imagem (foto)</b> e <b>Divulgar nome e aniversário</b>. A data é preenchida sozinha. Toque em <b>Salvar</b>.</li>
+        </ol>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-29-menu-termo.png" alt="Menu do termo: assinar digitalmente ou imprimir"><figcaption>Escolha como colher</figcaption></figure>
+    </div>
+    <div class="par inv">
+      <div>
+        <h3>O que muda com cada escolha</h3>
+        <ul class="acoes">
+          <li><b>Divulgação autorizada:</b> a pessoa entra no envio automático para o grupo e nos stories automáticos.</li>
+          <li><b>Divulgação pendente ou não autorizada:</b> a pessoa <b>fica de fora</b> do grupo automático e dos stories. Na tela <b>Hoje</b> aparece um aviso roxo e o botão <b>Grupo</b> pede confirmação antes de publicar. A mensagem no <b>WhatsApp da própria pessoa</b> continua liberada.</li>
+          <li><b>Imagem não autorizada:</b> o cartão sai <b>sem a foto</b>, só com as iniciais.</li>
+          <li>Ninguém divulga o ano de nascimento nem a idade: o cartão e as mensagens mostram só o dia e o mês.</li>
+        </ul>
+        <div class="caixa atencao"><i class="fa-solid fa-filter"></i><div>Use o filtro <b>Sem autorização</b> no Cadastro para ver quem ainda falta. Essas pessoas também aparecem com a etiqueta <b>📝 sem autorização</b> e entram no assistente <b>Completar cadastros</b>.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-24-sem-autorizacao.png" alt="Filtro Sem autorização e botão Termo"><figcaption>Filtro e botão Termo</figcaption></figure>
+    </div>
+    
+  </section>
+
+  <!-- 13 -->
+  <section class="passo" id="senhas">
+    <h2><span class="num">13</span> Contas com usuário e senha (sem Gmail)</h2>
+    <p>Além de convidar pessoas pela conta Google (capítulo 8), o administrador pode criar <b>contas com usuário e senha</b> dentro do app, para o RH, a diretoria ou quem não tem ou não quer usar Gmail.</p>
+    <div class="par">
+      <div>
+        <h3>1. Ligar o acesso com senha (uma vez)</h3>
+        <ol class="acoes">
+          <li>Entre com a <b>conta Google do administrador</b> e vá em <i>Ajustes › Usuários</i>.</li>
+          <li>No quadro <b>Acesso com usuário e senha</b>, toque em <span class="btn-ex"><i class="fa-solid fa-toggle-on"></i> Ligar o acesso com senha</span> e confirme.</li>
+          <li>Aparece o <b>código da empresa</b> (6 letras e números) e o <b>link de entrada da equipe</b>, que já leva o código. Use os botões para copiar ou enviar pelo WhatsApp.</li>
+        </ol>
+        <div class="caixa atencao"><i class="fa-solid fa-shield-halved"></i><div><b>Por que precisa ligar?</b> Quem entra com senha não usa conta Google, então o robô do app abre os dados por essa pessoa. Para isso, a pasta da empresa no Drive é compartilhada com a conta do desenvolvedor do app, dona do robô. O robô só deixa cada pessoa chegar aos dados da própria empresa. Desligando, o compartilhamento é desfeito e ninguém mais entra por senha.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-26-acesso-senha.png" alt="Acesso com usuário e senha ligado"><figcaption>Acesso com senha ligado</figcaption></figure>
+    </div>
+    <div class="par inv">
+      <div>
+        <h3>2. Criar as contas</h3>
+        <ol class="acoes">
+          <li>Toque em <b>Adicionar pessoa</b>. Com o acesso ligado, o formulário já vem em <b>Usuário e senha</b>.</li>
+          <li>Preencha o <b>nome</b>, o <b>usuário</b> (ex.: <code>maria.rh</code>, sem espaços nem acentos) e a <b>senha</b> (mínimo 6 caracteres, ou toque em <b>Gerar uma</b>).</li>
+          <li>Escolha o <b>perfil</b>: <b>Administrador</b> (tudo, inclusive criar contas) ou <b>Operador</b> (cadastra aniversariantes e envia os parabéns).</li>
+          <li>Toque em <b>Criar conta</b>. O app mostra os dados de acesso prontos para <b>copiar</b> ou <b>enviar pelo WhatsApp</b>.</li>
+        </ol>
+        <div class="caixa dica"><i class="fa-solid fa-key"></i><div>A senha fica guardada só de forma <b>embaralhada</b> (hash): nem o administrador consegue ver depois. Se alguém esquecer, toque em <span class="btn-ex"><i class="fa-solid fa-key"></i> Nova senha</span> na pessoa. Para tirar o acesso, use o interruptor (bloquear) ou <b>Remover</b>.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-27-conta-criada.png" alt="Dados de acesso da conta criada"><figcaption>Conta criada</figcaption></figure>
+    </div>
+    <div class="par">
+      <div>
+        <h3>3. Como a pessoa entra</h3>
+        <ol class="acoes">
+          <li>Abre o <b>link da equipe</b> (ou o endereço do app e toca em <b>Entrar com usuário e senha</b>).</li>
+          <li>Confere o <b>código da empresa</b> (o link já preenche), digita o <b>usuário</b> e a <b>senha</b> e toca em <b>Entrar</b>.</li>
+          <li>O aparelho fica conectado por até 12 horas. Para sair, toque no nome no topo › <b>Sair</b>. Em <b>Minha conta</b> a pessoa troca a própria senha.</li>
+        </ol>
+        <div class="caixa atencao"><i class="fa-solid fa-lock"></i><div>Depois de <b>5 senhas erradas</b> seguidas, o login daquele usuário fica bloqueado por 15 minutos. Quem entra com senha não consegue compartilhar arquivos nem ver as senhas da equipe.</div></div>
+      </div>
+      <figure class="tela recorte"><img src="img/m2-28-login-senha.png" alt="Tela de entrar com usuário e senha"><figcaption>Entrar com usuário e senha</figcaption></figure>
     </div>
   </section>
 

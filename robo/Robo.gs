@@ -15,7 +15,7 @@
  * ============================================================================
  */
 
-const VERSAO_ROBO = '1.3';
+const VERSAO_ROBO = '1.4';
 const GRAPH = 'https://graph.facebook.com/v26.0';
 const DIAS_JANELA = 45;           // o app prepara cartões para os próximos 45 dias
 const MAX_TENTATIVAS = 3;         // tentativas por publicação (uma por hora)
@@ -200,6 +200,10 @@ function acesso_(token, empresaId, precisaAdmin) {
 
 /** Confere se a pessoa faz parte da equipe da empresa (sem olhar a liberação). */
 function membro_(token, empresaId) {
+  if (SENHA_ATUAL) {
+    if (SENHA_ATUAL.e !== empresaId) throw new Error('Você não tem acesso a esta empresa.');
+    return { email: SENHA_ATUAL.u + '@senha', aud: '', perfil: SENHA_ATUAL.p, dono: SENHA_ATUAL.d, nomeArquivo: '' };
+  }
   const q = quem_(token);
   if (!/^[\w-]{20,}$/.test(String(empresaId || ''))) throw new Error('Empresa inválida.');
   const c = CacheService.getScriptCache(), k = 'ac_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token + '|' + empresaId)).slice(0, 40);
@@ -256,6 +260,9 @@ function pagina_(titulo, texto, ok) {
 
 function acao_(req) {
   const a = req.acao;
+  // Quem entrou com usuário e senha (sem conta Google) manda a sessão assinada pelo robô
+  SENHA_ATUAL = null;
+  if (req.sessao && !req.token && ['senhaEntrar', 'senhaAtivar', 'senhaDesativar'].indexOf(a) < 0) SENHA_ATUAL = validarSessao_(req.sessao);
   const lock = LockService.getScriptLock();
   const escreve = ['salvar', 'sincronizar', 'enviarCartao', 'desconectarInstagram', 'publicarHoje', 'devConfigurar', 'registrarEmpresa', 'registrarPedido', 'devPedido', 'devAvisarCliente'].indexOf(a) >= 0;
   if (escreve) lock.waitLock(25000);
@@ -277,6 +284,12 @@ function acao_(req) {
       case 'devPedido': return devPedido_(req);
       case 'licenca': return licenca_(req);
       case 'devAvisarCliente': return devAvisarCliente_(req);
+      case 'senhaAtivar': return senhaAtivar_(req);
+      case 'senhaDesativar': return senhaDesativar_(req);
+      case 'senhaEntrar': return senhaEntrar_(req);
+      case 'senhaTrocar': return senhaTrocar_(req);
+      case 'senhaDefinir': return senhaDefinir_(req);
+      case 'p': return proxy_(req);
       default: throw new Error('Ação desconhecida.');
     }
   } finally { if (escreve) lock.releaseLock(); }
@@ -738,4 +751,262 @@ function devAvisarCliente_(req) {
   MailApp.sendEmail({ to: email, subject: 'Sua conta no Confete foi liberada 🎉', htmlBody: html,
     body: 'Sua conta ' + email + ' foi liberada no Confete.' + (app ? '\nAbra: ' + app + '\nGuia do app: ' + app + 'manual/uso.html' : '') });
   return { ok: true };
+}
+
+
+/* ============================================================================
+ *  ACESSO COM USUÁRIO E SENHA (sem conta Google)
+ *  O administrador ativa na empresa dele: o app compartilha a pasta da empresa
+ *  com a conta do desenvolvedor (dona do robô). Quem entra com senha conversa
+ *  só com o robô, que abre os dados no lugar da pessoa, sempre conferindo a
+ *  sessão e deixando chegar SÓ aos arquivos daquela empresa.
+ * ========================================================================== */
+var SENHA_ATUAL = null;
+const SESSAO_HORAS = 12;
+const ITER_SENHA = 4000;
+
+function segredo_() {
+  let s = prop_('SEGREDO_SESSAO');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); props_().setProperty('SEGREDO_SESSAO', s); }
+  return s;
+}
+function b64u_(bytes) { return Utilities.base64EncodeWebSafe(bytes).replace(/=+$/, ''); }
+function assinar_(txt) { return b64u_(Utilities.computeHmacSha256Signature(txt, segredo_())); }
+function criarSessao_(d) {
+  const corpo = b64u_(Utilities.newBlob(JSON.stringify(Object.assign({}, d, { x: Date.now() + SESSAO_HORAS * 3600000 }))).getBytes());
+  return corpo + '.' + assinar_(corpo);
+}
+function validarSessao_(tk) {
+  const p = String(tk || '').split('.');
+  if (p.length !== 2 || assinar_(p[0]) !== p[1]) throw new Error('SESSAO_SENHA');
+  let d;
+  try { d = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(p[0] + '==='.slice((p[0].length + 3) % 4))).getDataAsString()); } catch (e) { throw new Error('SESSAO_SENHA'); }
+  if (!d.x || d.x < Date.now()) throw new Error('SESSAO_SENHA');
+  const cfg = senhaEmpresa_(d.e);
+  if (!cfg || cfg.r !== d.r) throw new Error('SESSAO_SENHA');        // acesso por senha desligado
+  // a cada 5 minutos confere se a pessoa continua ativa e com o mesmo perfil
+  const c = CacheService.getScriptCache(), k = 'ss_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, d.e + '|' + d.u)).slice(0, 40);
+  let st = c.get(k);
+  if (!st) {
+    const u = usuarioSenha_(d.e, d.u);
+    st = u && u.ativo ? u.perfil : 'X';
+    c.put(k, st, 300);
+  }
+  if (st === 'X') throw new Error('SESSAO_SENHA');
+  d.p = st;
+  if (!licencaOk_(d.d)) throw new Error('A liberação desta empresa está suspensa. Fale com o desenvolvedor.');
+  return d;
+}
+
+function senhaEmpresa_(empresaId) { const c = prop_('SENHAEMP_' + empresaId); return c ? JSON.parse(c) : null; }
+function codigoNovo_() {
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let t = 0; t < 50; t++) {
+    let c = ''; for (let i = 0; i < 6; i++) c += L.charAt(Math.floor(Math.random() * L.length));
+    if (!prop_('SENHACOD_' + c)) return c;
+  }
+  throw new Error('Não consegui gerar o código da empresa. Tente de novo.');
+}
+
+/** Lê um usuário da aba Usuarios da empresa (com a conta do robô). */
+function usuarioSenha_(empresaId, usuario) {
+  const sh = SpreadsheetApp.openById(empresaId).getSheetByName('Usuarios');
+  if (!sh) return null;
+  const v = sh.getDataRange().getValues();
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0] || '').trim().toLowerCase() === usuario) {
+      return { linha: i + 1, usuario: usuario, nome: String(v[i][1] || usuario), perfil: String(v[i][2] || '').toUpperCase() === 'ADMIN' ? 'ADMIN' : 'OPERADOR',
+        ativo: !/^(n|nao|não|false|0)$/i.test(String(v[i][3] || '').trim()), hash: String(v[i][4] || ''), salt: String(v[i][5] || '') };
+    }
+  }
+  return null;
+}
+
+/** PBKDF2-HMAC-SHA256 (um bloco de 32 bytes), igual ao WebCrypto do app. */
+function pbkdf2_(senha, salt, iter) {
+  const chave = Utilities.newBlob(String(senha)).getBytes();
+  let u = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, Utilities.newBlob(String(salt)).getBytes().concat([0, 0, 0, 1]), chave);
+  const t = u.slice();
+  for (let i = 1; i < iter; i++) {
+    u = Utilities.computeHmacSignature(Utilities.MacAlgorithm.HMAC_SHA_256, u, chave);
+    for (let j = 0; j < t.length; j++) t[j] ^= u[j];
+  }
+  return Utilities.base64Encode(t);
+}
+function hashSenha_(senha, salt) { return 'k2$' + ITER_SENHA + '$' + pbkdf2_(senha, salt, ITER_SENHA); }
+function confereSenha_(senha, u) {
+  const m = /^k2\$(\d+)\$(.+)$/.exec(u.hash || '');
+  if (!m) return false;
+  return pbkdf2_(senha, u.salt, Math.min(20000, Number(m[1]))) === m[2];
+}
+function validarSenhaNova_(s) {
+  s = String(s || '');
+  if (s.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+  if (s.length > 64) throw new Error('A senha é longa demais.');
+}
+
+/** O administrador (com conta Google) liga o acesso por senha da empresa dele. */
+function senhaAtivar_(req) {
+  const q = acesso_(req.token, req.empresaId, true);
+  const raiz = String(req.raiz || '');
+  if (!/^[\w-]{10,}$/.test(raiz)) throw new Error('Pasta da empresa inválida.');
+  try { DriveApp.getFolderById(raiz).getName(); SpreadsheetApp.openById(req.empresaId).getName(); }
+  catch (e) { throw new Error('O robô ainda não consegue abrir a pasta da empresa. Confira se ela foi compartilhada com ' + prop_('DONO') + ' e tente de novo.'); }
+  if (!dentroDe_(raiz, req.empresaId)) throw new Error('A planilha da empresa não está dentro da pasta informada.');
+  const atual = senhaEmpresa_(req.empresaId);
+  const codigo = (atual && atual.c) || codigoNovo_();
+  props_().setProperty('SENHAEMP_' + req.empresaId, JSON.stringify({ c: codigo, r: raiz, d: q.dono, n: txt_(req.nome, 80) }));
+  props_().setProperty('SENHACOD_' + codigo, req.empresaId);
+  return { codigo: codigo };
+}
+function senhaDesativar_(req) {
+  acesso_(req.token, req.empresaId, true);
+  const atual = senhaEmpresa_(req.empresaId);
+  if (atual) { props_().deleteProperty('SENHACOD_' + atual.c); props_().deleteProperty('SENHAEMP_' + req.empresaId); }
+  return { ok: true };
+}
+
+/** Entrar com código da empresa + usuário + senha. */
+function senhaEntrar_(req) {
+  const codigo = String(req.codigo || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const usuario = String(req.usuario || '').trim().toLowerCase();
+  if (!codigo || !usuario || !req.senha) throw new Error('Preencha o código da empresa, o usuário e a senha.');
+  const c = CacheService.getScriptCache(), kb = 'sb_' + Utilities.base64EncodeWebSafe(codigo + '|' + usuario).slice(0, 80);
+  const erros = Number(c.get(kb) || 0);
+  if (erros >= 5) throw new Error('Muitas tentativas erradas. Espere 15 minutos e tente de novo.');
+  const falhou = () => { c.put(kb, String(erros + 1), 900); return new Error('Usuário ou senha incorretos.'); };
+  const empresaId = prop_('SENHACOD_' + codigo);
+  if (!empresaId) throw new Error('Código da empresa não encontrado. Confira com o administrador.');
+  const cfg = senhaEmpresa_(empresaId);
+  if (!cfg) throw new Error('O acesso com senha desta empresa está desligado.');
+  if (!licencaOk_(cfg.d)) throw new Error('A liberação desta empresa está suspensa. Fale com o desenvolvedor.');
+  let u;
+  try { u = usuarioSenha_(empresaId, usuario); } catch (e) { throw new Error('O robô não conseguiu abrir os dados da empresa. Peça ao administrador para ativar de novo o acesso com senha.'); }
+  if (!u || !u.hash || !confereSenha_(req.senha, u)) throw falhou();
+  if (!u.ativo) throw new Error('Seu acesso está bloqueado. Fale com o administrador.');
+  c.remove(kb);
+  try { SpreadsheetApp.openById(empresaId).getSheetByName('Usuarios').getRange(u.linha, 8).setValue(Utilities.formatDate(new Date(), 'America/Porto_Velho', 'dd/MM/yyyy HH:mm')); } catch (e) { }
+  return {
+    sessao: criarSessao_({ e: empresaId, r: cfg.r, u: u.usuario, d: cfg.d }), empresaId: empresaId, raiz: cfg.r, codigo: codigo,
+    usuario: { usuario: u.usuario, nome: u.nome, perfil: u.perfil }, empresa: cfg.n || ''
+  };
+}
+
+/** Troca a própria senha (quem entrou com senha). */
+function senhaTrocar_(req) {
+  const S = SENHA_ATUAL || validarSessao_(req.sessao);
+  const u = usuarioSenha_(S.e, S.u);
+  if (!u || !confereSenha_(req.atual, u)) throw new Error('Senha atual incorreta.');
+  validarSenhaNova_(req.nova);
+  gravarSenha_(S.e, u.linha, req.nova);
+  return { ok: true };
+}
+/** Um administrador define a senha de alguém da equipe (cria ou redefine). */
+function senhaDefinir_(req) {
+  let empresaId;
+  if (SENHA_ATUAL) { if (SENHA_ATUAL.p !== 'ADMIN') throw new Error('Apenas administradores podem fazer isso.'); empresaId = SENHA_ATUAL.e; }
+  else { acesso_(req.token, req.empresaId, true); empresaId = req.empresaId; if (!senhaEmpresa_(empresaId)) throw new Error('Ative primeiro o acesso com usuário e senha.'); }
+  const usuario = String(req.usuario || '').trim().toLowerCase();
+  validarSenhaNova_(req.senha);
+  const u = usuarioSenha_(empresaId, usuario);
+  if (!u) throw new Error('Usuário não encontrado. Atualize a tela.');
+  gravarSenha_(empresaId, u.linha, req.senha);
+  CacheService.getScriptCache().remove('ss_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, empresaId + '|' + usuario)).slice(0, 40));
+  return { ok: true };
+}
+function gravarSenha_(empresaId, linha, senha) {
+  const salt = Utilities.getUuid().replace(/-/g, '');
+  SpreadsheetApp.openById(empresaId).getSheetByName('Usuarios').getRange(linha, 5, 1, 2).setValues([[hashSenha_(senha, salt), salt]]);
+}
+
+/** O arquivo/pasta "id" está dentro da pasta "raiz"? (sobe até 8 níveis; guarda a resposta por 6 h) */
+function dentroDe_(raiz, id) {
+  if (!id) return false;
+  if (id === raiz) return true;
+  const c = CacheService.getScriptCache(), k = 'dt_' + raiz.slice(-12) + '_' + id;
+  const s = c.get(k); if (s) return s === 'S';
+  let ok = false;
+  try {
+    let atuais = [id];
+    for (let n = 0; n < 8 && atuais.length && !ok; n++) {
+      const prox = [];
+      atuais.forEach(x => {
+        let it;
+        try { it = DriveApp.getFileById(x).getParents(); } catch (e) { try { it = DriveApp.getFolderById(x).getParents(); } catch (e2) { it = null; } }
+        while (it && it.hasNext()) { const p = it.next().getId(); if (p === raiz) ok = true; else prox.push(p); }
+      });
+      atuais = prox;
+    }
+  } catch (e) { ok = false; }
+  c.put(k, ok ? 'S' : 'N', 21600);
+  return ok;
+}
+
+/** Chamadas do app (Planilhas e Drive) feitas pelo robô para quem entrou com senha. */
+function proxy_(req) {
+  const S = SENHA_ATUAL || validarSessao_(req.sessao);
+  const url = String(req.url || ''), metodo = String(req.metodo || 'GET').toUpperCase();
+  const corpo = req.corpo == null ? '' : String(req.corpo);
+  permitirProxy_(S, url, metodo, corpo, req.upload);
+  const op = { method: metodo.toLowerCase(), muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } };
+  if (req.upload) {
+    const fronteira = 'confete' + Date.now();
+    const ini = Utilities.newBlob('--' + fronteira + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(req.upload.meta) +
+      '\r\n--' + fronteira + '\r\nContent-Type: ' + (req.upload.mime || 'application/octet-stream') + '\r\n\r\n').getBytes();
+    const fim = Utilities.newBlob('\r\n--' + fronteira + '--').getBytes();
+    op.payload = ini.concat(Utilities.base64Decode(req.upload.b64), fim);
+    op.contentType = 'multipart/related; boundary=' + fronteira;
+  } else if (metodo !== 'GET' && metodo !== 'DELETE') {
+    op.payload = corpo; op.contentType = req.ct || 'application/json';
+  }
+  const r = UrlFetchApp.fetch(url, op);
+  const ct = String(r.getHeaders()['Content-Type'] || r.getHeaders()['content-type'] || '');
+  const out = { s: r.getResponseCode(), ct: ct };
+  if (/json|text|xml/i.test(ct) || !ct) out.t = r.getContentText(); else out.b64 = Utilities.base64Encode(r.getContent());
+  return out;
+}
+function param_(url, nome) {
+  const m = new RegExp('[?&]' + nome + '=([^&]*)').exec(url);
+  return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+}
+function permitirProxy_(S, url, metodo, corpo, upload) {
+  const negar = () => { throw new Error('Acesso negado a este arquivo.'); };
+  const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/', DRIVE = 'https://www.googleapis.com/drive/v3/files', UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
+  const dentro = id => id === S.e || dentroDe_(S.r, id);
+  const textoTodo = (function () { try { return decodeURIComponent(url) + ' ' + corpo; } catch (e) { return url + ' ' + corpo; } })();
+  if (url.indexOf(SHEETS) === 0) {
+    const id = url.slice(SHEETS.length).split(/[/?:]/)[0];
+    if (id !== S.e) negar();
+    if (S.p !== 'ADMIN' && /Usuarios/i.test(textoTodo)) negar();   // a lista de usuários (com as senhas) é só para administradores
+    return;
+  }
+  if (url.indexOf(UPLOAD) === 0) {
+    const pais = (upload && upload.meta && upload.meta.parents) || [];
+    if (!pais.length || !pais.every(dentro)) negar();
+    return;
+  }
+  if (url.indexOf(DRIVE) === 0) {
+    const resto = url.slice(DRIVE.length);
+    if (/^\/[\w-]+\/permissions/.test(resto)) negar();                 // compartilhar continua só com conta Google
+    if (/^\/[\w-]+/.test(resto)) {
+      const id = resto.slice(1).split(/[/?]/)[0];
+      if (!dentro(id)) negar();
+      const add = param_(url, 'addParents');
+      if (add && !add.split(',').every(dentro)) negar();
+      if (/\/copy/.test(resto)) { let b = {}; try { b = JSON.parse(corpo || '{}'); } catch (e) { } if (b.parents && !b.parents.every(dentro)) negar(); }
+      return;
+    }
+    if (metodo === 'GET') {                                            // listagem: só dentro de pastas da empresa
+      const ids = []; const q = param_(url, 'q'); const re = /'([\w-]+)'\s+in\s+parents/g; let m;
+      while ((m = re.exec(q))) ids.push(m[1]);
+      if (!ids.length || !ids.every(dentro)) negar();
+      return;
+    }
+    if (metodo === 'POST') {                                           // criar pasta/arquivo
+      let b = {}; try { b = JSON.parse(corpo || '{}'); } catch (e) { }
+      if (!b.parents || !b.parents.length || !b.parents.every(dentro)) negar();
+      return;
+    }
+  }
+  negar();
 }

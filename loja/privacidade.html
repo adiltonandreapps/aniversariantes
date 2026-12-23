@@ -7,7 +7,7 @@
 <p><b>Desenvolvedor:</b> Adilton Andre – adiltonandre@gmail.com<br><b>Atualizada em:</b> dezembro de 2026</p>
 
 <h2>Onde ficam os dados</h2>
-<p>Todos os dados cadastrados no app (empresa, aniversariantes, datas de nascimento, contatos, fotos, mensagens, histórico e equipe) ficam <b>no Google Drive da própria empresa</b>, numa pasta escolhida por quem cadastrou. Fora o que está descrito em "Liberação de uso e suporte" e "Stories automáticos", o desenvolvedor do app <b>não recebe, não armazena e não tem acesso</b> a esses dados.</p>
+<p>Todos os dados cadastrados no app (empresa, aniversariantes, datas de nascimento, contatos, fotos, mensagens, histórico e equipe) ficam <b>no Google Drive da própria empresa</b>, numa pasta escolhida por quem cadastrou. Fora o que está descrito em "Liberação de uso e suporte", "Stories automáticos" e "Acesso com usuário e senha", o desenvolvedor do app <b>não recebe, não armazena e não tem acesso</b> a esses dados.</p>
 
 <h2>Acesso ao Google</h2>
 <p>O app usa o login do Google apenas para identificar a conta (nome e e-mail) e para criar, ler e alterar <b>somente os arquivos que o próprio app criou ou que você escolheu</b> (permissão "drive.file"). O app não vê os demais arquivos do seu Drive.</p>
@@ -33,6 +33,12 @@
   <li>o nome da empresa, o horário escolhido e o e-mail de quem ligou o recurso (para avisos por e-mail).</li>
 </ul>
 <p>No horário escolhido, o robô publica o cartão do dia como story no Instagram e/ou status no WhatsApp da empresa. Para o Instagram baixar a imagem, ela fica acessível por um link público apenas durante a publicação. Os cartões são apagados até 7 dias depois da data do aniversário. Ninguém além do desenvolvedor tem acesso ao robô; os dados não são vendidos nem usados para outra finalidade.</p>
+
+<h2 id="termos">Termos de autorização de imagem</h2>
+<p>Quando um termo é assinado digitalmente no app, o PDF (com as opções marcadas, a assinatura desenhada, a data e hora, quem colheu e um código de verificação) é guardado na pasta <b>Termos assinados</b>, dentro da pasta da empresa no Google Drive. O CPF e o RG, se informados, ficam só dentro do PDF, não na planilha. O desenvolvedor não recebe esses termos.</p>
+
+<h2 id="senhas">Acesso com usuário e senha (opcional)</h2>
+<p>Se o administrador da empresa <b>ligar</b> o acesso com usuário e senha, a pasta da empresa no Google Drive é compartilhada com a conta do desenvolvedor do app, que é a dona do robô. Assim o robô consegue abrir os dados para quem entra sem conta Google. O robô confere a sessão de cada pessoa e só permite acesso aos arquivos daquela empresa. As senhas ficam guardadas na planilha da empresa apenas como resumo criptográfico (hash PBKDF2), nunca em texto. O desenvolvedor não usa esses dados para nenhum outro fim. Ao <b>desligar</b> o acesso em Ajustes › Usuários, o compartilhamento é desfeito.</p>
 
 <h2 id="exclusao">Exclusão de dados</h2>
 <ul>

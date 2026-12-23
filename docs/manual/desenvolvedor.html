@@ -281,6 +281,15 @@ Get-ChildItem -Recurse | Unblock-File
       <li>O app instalado nos celulares se atualiza sozinho na próxima abertura.</li>
     </ol>
     <div class="caixa ok"><i class="fa-solid fa-life-ring"></i><div>Antes de enviar, o script sempre guarda uma cópia do código em <code>backups\codigo-local_data.zip</code>. Se algo der errado, o código anterior está lá.</div></div>
+    <h3>Contas com usuário e senha (robô 1.4)</h3>
+    <p>Desde a versão 2.2, os clientes podem criar contas com usuário e senha (sem Gmail). Quem entra assim conversa só com o robô, que abre os dados da empresa no lugar da pessoa. Por isso:</p>
+    <ol class="acoes">
+      <li>Depois de atualizar, rode <code>.\publicar.ps1 -Robo</code> uma vez. O robô ganha as ações de senha e os serviços avançados Drive e Sheets (não pede autorização nova).</li>
+      <li>Quando um administrador liga o acesso com senha, a pasta da empresa dele é compartilhada com a sua conta (<b>adiltonandreapps@gmail.com</b>). É normal ver essas pastas em <i>Compartilhados comigo</i> no seu Drive. Não mexa nelas.</li>
+      <li>O robô guarda em <i>Propriedades do script</i> as chaves <code>SENHAEMP_&lt;id&gt;</code> e <code>SENHACOD_&lt;código&gt;</code> (uma por empresa) e o <code>SEGREDO_SESSAO</code>, que assina as sessões. Apagar o <code>SEGREDO_SESSAO</code> derruba todas as sessões abertas (as pessoas entram de novo).</li>
+    </ol>
+    <h3>Assinatura digital do termo (versão 2.3)</h3>
+    <p>O termo de autorização de imagem pode ser assinado com o dedo no aparelho. O PDF assinado vai para a pasta <b>Termos assinados</b>, dentro da pasta de cada empresa, no Drive do cliente. A planilha ganhou as colunas <code>AutorizaImagem</code>, <code>AutorizaDivulgacao</code>, <code>AutorizacaoData</code> e <code>TermoAssinadoID</code> (criadas sozinhas). Não há nada a configurar: vale para todas as empresas assim que o site for publicado.</p>
     <h3>Nome e ícone: Confete</h3>
     <p>O app passou a se chamar <b>Confete</b>, com ícone novo. Para não perder nada, continuam com o nome antigo, de propósito: o endereço do site (<code>…/aniversariantes/</code>), o repositório, a pasta <code>C:\Aniversariantes</code>, as planilhas de liberação, o robô e as pastas "Aniversariantes – nome da empresa" no Drive dos clientes.</p>
     <ol class="acoes">

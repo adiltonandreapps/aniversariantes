@@ -27,6 +27,7 @@ function instalarPonte() {
           if (!fn) { falha(new Error('Função não disponível na versão online.')); return; }
           Promise.resolve().then(() => fn(...args)).then(ok, e => {
             if (String(e && e.message).includes('SESSAO_GOOGLE')) avisarReconectar();
+            if (String(e && e.message).includes('SESSAO_SENHA')) { fimSessaoSenha_(); return; }
             falha(e);
           });
         };
@@ -117,6 +118,7 @@ async function escolherNoDrive(tipo) {
 
 /* ---------------- Manuais / Ajuda ---------------- */
 const APP_NOME = 'Confete';
+window.JSPDF_LOCAL = 'vendor/jspdf.umd.min.js'; // gerador do termo em PDF, servido pelo próprio site
 const APP_LEMA = 'Cada aniversário da equipe, celebrado no dia certo';
 const MANUAIS = {
   liberacao: { arq: 'manual/liberacao.html', titulo: 'Primeiros passos', desc: 'Como começar a usar o Confete', icone: 'fa-rocket' },
@@ -146,7 +148,7 @@ function instalarBotaoAjuda() {
 function ajustarTextoUsuarios() {
   const d = document.querySelector('#pUsuarios .dica');
   document.querySelectorAll('.dica').forEach(x => { if (/Envio automático ou/.test(x.innerHTML)) x.innerHTML = x.innerHTML.replace('Mensagens, Envio automático ou WhatsApp', 'Mensagens ou WhatsApp'); });
-  if (d && /redefinir a senha/.test(d.innerHTML)) d.innerHTML = 'Cada pessoa da equipe entra com a <b>própria conta Google</b> e um <b>PIN</b>. Use os botões para <b>editar</b>, <b>pedir PIN novo</b>, <b>bloquear/liberar</b> (interruptor) ou <b>remover</b>.<br><b>Administrador</b>: acesso total. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.';
+  if (d && /redefinir a senha/.test(d.innerHTML)) d.innerHTML = 'Cada pessoa entra com a <b>própria conta Google</b> e um <b>PIN</b>, ou com <b>usuário e senha</b> criados por você (sem Gmail). Use os botões para <b>editar</b>, <b>trocar a senha/PIN</b>, <b>bloquear/liberar</b> (interruptor) ou <b>remover</b>.<br><b>Administrador</b>: acesso total, inclusive criar contas. <b>Operador</b>: vê aniversariantes, envia mensagens e cadastra colaboradores, mas não acessa Ajustes.';
 }
 new MutationObserver(ajustarTextoUsuarios).observe(document.documentElement, { childList: true, subtree: true });
 
@@ -213,12 +215,15 @@ function telaInicio(aviso) {
   telaEntrada(
     '<p class="cartao-sobre">Bem-vindo(a)</p>' +
     '<h2 class="cartao-titulo">Entre para começar</h2>' +
-    '<p class="sub">Use a sua conta Google. Não precisa criar senha nova.</p>' +
+    '<p class="sub">Use a sua conta Google ou o usuário e a senha que o administrador da empresa criou para você.</p>' +
     '<button class="btn-google" id="btnGoogle">' + LOGO_GOOGLE + '<span>Continuar com o Google</span></button>' +
+    '<div class="ou"><span>ou</span></div>' +
+    '<button class="btn-senha" id="btnSenha"><i class="fa-solid fa-key"></i><span>Entrar com usuário e senha</span></button>' +
     '<div class="nota-segura"><i class="fa-solid fa-lock"></i><span>Os dados da empresa ficam <b>no seu Google Drive</b>. O app só abre os arquivos que ele mesmo cria ou que você escolher.</span></div>' +
     '<a class="primeira-vez" href="' + MANUAIS.liberacao.arq + '" target="_blank" rel="noopener"><i class="fa-solid fa-rocket"></i> Primeira vez aqui? <b>Veja como começar</b></a>',
     { hero: true });
   if (aviso) toast(aviso, 'aviso');
+  $('#btnSenha').onclick = () => telaSenha();
   $('#btnGoogle').onclick = e => ocupado(e.currentTarget, async () => {
     try {
       await pedirToken('select_account');
@@ -227,6 +232,50 @@ function telaInicio(aviso) {
       await telaEmpresas();
     } catch (er) { toast(msgErro(er), 'erro'); }
   });
+}
+
+/* ---------------- Entrar com usuário e senha (sem conta Google) ---------------- */
+function telaSenha(aviso) {
+  LIBERADO_UI = true;
+  const codigo = LS.ler('codigo') || '';
+  const m = LS.ler('marca'); if (m && codigo) aplicarMarca(m);
+  telaEntrada(
+    '<p class="cartao-sobre"><i class="fa-solid fa-key"></i> Usuário e senha</p>' +
+    '<h2 class="cartao-titulo">Entrar na empresa</h2>' +
+    '<p class="sub">Use o usuário e a senha que o administrador criou para você. Não precisa de Gmail.</p>' +
+    '<div class="campos-senha">' +
+    '<label for="sCodigo">Código da empresa</label><input id="sCodigo" autocapitalize="characters" autocomplete="organization" maxlength="12" placeholder="Ex.: K7M2QX" value="' + esc(codigo) + '">' +
+    '<label for="sUsuario">Usuário</label><input id="sUsuario" autocapitalize="none" autocomplete="username" spellcheck="false" placeholder="Ex.: maria.rh" value="' + esc(LS.ler('ultimoUsuario') || '') + '">' +
+    '<label for="sSenha">Senha</label><div class="senha-caixa"><input id="sSenha" type="password" autocomplete="current-password" placeholder="Sua senha">' +
+    '<button type="button" class="ver-senha" id="sVer" aria-label="Mostrar a senha"><i class="fa-solid fa-eye"></i></button></div>' +
+    '</div>' +
+    '<button class="btn btn-prim" id="sEntrar" style="padding:13px"><i class="fa-solid fa-right-to-bracket"></i> Entrar</button>' +
+    '<p class="campo-dica" style="text-align:left">Esqueceu a senha? Peça ao administrador da empresa para criar uma nova. O código da empresa também é passado por ele.</p>' +
+    '<button class="btn btn-sec btn-peq" id="sVoltar"><i class="fa-solid fa-arrow-left"></i> Voltar</button>');
+  if (aviso) toast(aviso, 'aviso');
+  setTimeout(() => { const alvo = !codigo ? $('#sCodigo') : !$('#sUsuario').value ? $('#sUsuario') : $('#sSenha'); alvo && alvo.focus(); }, 60);
+  $('#sVer').onclick = () => { const i = $('#sSenha'); i.type = i.type === 'password' ? 'text' : 'password'; $('#sVer').innerHTML = '<i class="fa-solid fa-eye' + (i.type === 'text' ? '-slash' : '') + '"></i>'; };
+  $('#sVoltar').onclick = () => telaInicio();
+  const entrar = () => {
+    const c = $('#sCodigo').value.trim().toUpperCase(), u = $('#sUsuario').value.trim().toLowerCase(), pw = $('#sSenha').value;
+    if (!c) return toast('Informe o código da empresa.', 'aviso');
+    if (!u) return toast('Informe o seu usuário.', 'aviso');
+    if (!pw) return toast('Informe a sua senha.', 'aviso');
+    ocupado($('#sEntrar'), async () => {
+      try {
+        await entrarComSenha_(c, u, pw);
+        LS.gravar('codigo', SENHA.codigo); LS.gravar('ultimoUsuario', u); LS.gravar('senha', SENHA);
+        toast('Bem-vindo(a), ' + String(SENHA.usuario.nome || u).split(' ')[0] + '!', 'ok');
+        await entrou();
+      } catch (e) { sairSenha_(); toast(msgErro(e), 'erro'); $('#sSenha').value = ''; $('#sSenha').focus(); }
+    });
+  };
+  $('#sEntrar').onclick = entrar;
+  ['#sCodigo', '#sUsuario', '#sSenha'].forEach(q => $(q).addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); }));
+}
+function fimSessaoSenha_(aviso) {
+  LS.apagar('senha'); sairSenha_(); fecharModal();
+  telaSenha(aviso || 'Sua sessão terminou. Entre de novo com o seu usuário e senha.');
 }
 
 async function telaEmpresas(forcarLista) {
@@ -394,7 +443,7 @@ async function entrou() {
   await iniciar();
   // stories automáticos: prepara os cartões dos próximos dias em segundo plano
   setTimeout(() => { roboSincronizar_(false).catch(e => console.warn('robô:', e.message)); }, 5000);
-  setTimeout(() => { roboRegistrarEmpresa_().catch(e => console.warn('robô:', e.message)); }, 2500);
+  if (!modoSenha_()) setTimeout(() => { roboRegistrarEmpresa_().catch(e => console.warn('robô:', e.message)); }, 2500);
 }
 
 
@@ -893,10 +942,39 @@ mostrarSetup = async function () {
 };
 
 /* ---------------- Substituições de telas do Script.html ---------------- */
-mostrarLogin = function (aviso) { SESSAO.ok = false; telaPin(aviso); };
-sair = function () { SESSAO.ok = false; fecharModal(); telaPin('App bloqueado. Digite o PIN para voltar.'); };
+mostrarLogin = function (aviso) { if (modoSenha_()) return fimSessaoSenha_(aviso); SESSAO.ok = false; telaPin(aviso); };
+sair = function () {
+  if (modoSenha_()) { LS.apagar('senha'); sairSenha_(); fecharModal(); return telaSenha('Você saiu. Até logo!'); }
+  SESSAO.ok = false; fecharModal(); telaPin('App bloqueado. Digite o PIN para voltar.');
+};
+
+function minhaContaSenha_() {
+  abrirModal('Minha conta',
+    '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub"><i class="fa-solid fa-key"></i> Usuário: ' + esc(EU.usuario) + ' · empresa ' + esc(SENHA.codigo) + '</span></p>' +
+    (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar equipe</button>' : '') +
+    '<h4 class="sec">Trocar senha</h4>' +
+    '<label>Senha atual</label><input type="password" id="mAtual" autocomplete="current-password">' +
+    '<div class="grade2"><div><label>Nova senha</label><input type="password" id="mNova" autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label>Repita</label><input type="password" id="mNova2" autocomplete="new-password"></div></div>' +
+    '<button class="btn btn-sec" id="mSalvar" style="width:100%;margin-top:8px"><i class="fa-solid fa-key"></i> Salvar nova senha</button>' +
+    '<h4 class="sec">Sessão</h4>' +
+    '<button class="btn btn-perigo" id="mSairSenha" style="width:100%"><i class="fa-solid fa-right-from-bracket"></i> Sair</button>' +
+    '<p style="margin-top:14px"><a href="#" id="mAjuda" class="sub"><i class="fa-solid fa-circle-question"></i> Guias do app</a></p>');
+  $('#mAjuda').onclick = e => { e.preventDefault(); abrirAjuda(); };
+  if ($('#mUsuarios')) $('#mUsuarios').onclick = () => irParaAjustes('usuarios');
+  $('#mSairSenha').onclick = sair;
+  $('#mSalvar').onclick = e => {
+    const a = $('#mAtual').value, n = $('#mNova').value;
+    if (n.length < 6) return toast('A nova senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    if (n !== $('#mNova2').value) return toast('As senhas novas não conferem.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_trocarSenha', a, n); toast('Senha alterada!', 'ok'); fecharModal(); } catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
 
 minhaConta = function () {
+  if (modoSenha_()) return minhaContaSenha_();
   abrirModal('Minha conta',
     '<p><b>' + esc(EU.nome) + '</b> <span class="perfil">' + (EU.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span><br><span class="sub">' + esc(EU.usuario) + '</span></p>' +
     (EU.perfil === 'ADMIN' ? '<button class="btn btn-prim" id="mUsuarios" style="width:100%"><i class="fa-solid fa-users-gear"></i> Gerenciar equipe</button>' : '') +
@@ -927,22 +1005,54 @@ minhaConta = function () {
 };
 
 /* Equipe: na versão online cada pessoa entra com a PRÓPRIA conta Google (e-mail) e cria o próprio PIN */
+let SENHA_ST = null;
+function caixaAcessoSenha_(st) {
+  if (!st.robo) return '<div class="caixa-senha"><b><i class="fa-solid fa-key"></i> Acesso com usuário e senha</b><p class="sub">Ainda não disponível: o desenvolvedor precisa publicar o robô do app.</p></div>';
+  if (!st.ativo) return '<div class="caixa-senha"><b><i class="fa-solid fa-key"></i> Acesso com usuário e senha (sem Gmail)</b>' +
+    '<p class="sub">Crie contas com usuário e senha para quem não tem ou não quer usar uma conta Google (RH, diretoria…). Cada pessoa entra com o código da empresa, o usuário e a senha.</p>' +
+    (st.podeMudar ? '<button class="btn btn-prim btn-peq" id="senhaLigar"><i class="fa-solid fa-toggle-on"></i> Ligar o acesso com senha</button>' : '<p class="sub">Peça a um administrador com conta Google para ligar.</p>') + '</div>';
+  return '<div class="caixa-senha on"><b><i class="fa-solid fa-key"></i> Acesso com usuário e senha: ligado</b>' +
+    '<div class="codigo-emp"><span>Código da empresa</span><strong id="senhaCodigo">' + esc(st.codigo) + '</strong></div>' +
+    '<label>Link de entrada da equipe (já leva o código)</label>' +
+    '<div style="display:flex;gap:6px"><input readonly id="senhaLink" value="' + esc(st.link) + '"><button class="btn btn-sec btn-peq" id="senhaCopiar" title="Copiar o link"><i class="fa-solid fa-copy"></i></button>' +
+    '<button class="btn btn-whats btn-peq" id="senhaWhats" title="Enviar pelo WhatsApp"><i class="fa-brands fa-whatsapp"></i></button></div>' +
+    '<p class="campo-dica">Para criar uma conta, toque em <b>Adicionar pessoa</b> e escolha <b>Usuário e senha</b>.</p>' +
+    (st.podeMudar ? '<button class="btn btn-sec btn-peq" id="senhaDesligar"><i class="fa-solid fa-toggle-off"></i> Desligar o acesso com senha</button>' : '') + '</div>';
+}
+function ligarCaixaSenha_() {
+  if ($('#senhaLigar')) $('#senhaLigar').onclick = async e => {
+    const b = e.currentTarget;
+    if (!await confirmar('Ligar o acesso com usuário e senha?', 'Quem entra com senha não usa conta Google, então o robô do app abre os dados por essa pessoa. Para isso, a pasta da empresa no seu Drive será compartilhada com a conta do desenvolvedor do app (' + (SENHA_ST.conta || 'desenvolvedor') + '). O robô só deixa cada pessoa chegar aos dados desta empresa. Você pode desligar quando quiser.', 'Ligar')) return;
+    ocupado(b, async () => { try { await run('api_senhaAtivar'); toast('Acesso com senha ligado. Agora crie as contas da equipe.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  };
+  if ($('#senhaDesligar')) $('#senhaDesligar').onclick = async e => {
+    const b = e.currentTarget;
+    if (!await confirmar('Desligar o acesso com senha?', 'Ninguém mais consegue entrar com usuário e senha (as contas continuam guardadas e voltam a funcionar se você ligar de novo). A pasta deixa de ser compartilhada com a conta do desenvolvedor.', 'Desligar', true)) return;
+    ocupado(b, async () => { try { await run('api_senhaDesativar'); toast('Acesso com senha desligado.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
+  };
+  if ($('#senhaCopiar')) $('#senhaCopiar').onclick = () => { $('#senhaLink').select(); try { navigator.clipboard.writeText(SENHA_ST.link); } catch (er) { document.execCommand('copy'); } toast('Link copiado.', 'ok'); };
+  if ($('#senhaWhats')) $('#senhaWhats').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent('Para entrar no app Confete da nossa empresa, abra: ' + SENHA_ST.link + '\nCódigo da empresa: ' + SENHA_ST.codigo + '\nUse o usuário e a senha que eu te passar.'), '_blank');
+}
+
 carregarUsuarios = async function () {
   const box = $('#listaUsuarios');
   try {
-    USUARIOS = await run('api_listarUsuarios');
+    const [lista, st] = await Promise.all([run('api_listarUsuarios'), run('api_senhaStatus').catch(() => ({ robo: false }))]);
+    USUARIOS = lista; SENHA_ST = st;
     const admins = USUARIOS.filter(u => u.perfil === 'ADMIN' && u.ativo).length;
-    box.innerHTML = '<p class="sub">' + USUARIOS.length + ' pessoa(s) · ' + admins + ' administrador(es) ativo(s)</p>' +
+    box.innerHTML = caixaAcessoSenha_(st) + '<p class="sub">' + USUARIOS.length + ' pessoa(s) · ' + admins + ' administrador(es) ativo(s)</p>' +
       USUARIOS.map(u =>
         '<div class="usuario-item' + (u.ativo ? '' : ' inativo') + '" data-u="' + esc(u.usuario) + '">' +
         '<div class="usuario-cab"><div class="avatar">' + esc(iniciais(u.nome)) + '</div>' +
         '<div class="info"><b>' + esc(u.nome) + (u.eu ? ' <span class="perfil" style="background:#E7F8EE;color:#11793F">você</span>' : '') + '</b>' +
-        '<small>' + esc(u.usuario) + ' · <span class="perfil">' + (u.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span></small>' +
-        '<small>' + (u.semPin ? '⏳ Ainda não criou o PIN' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou')) + '</small></div>' +
+        '<small>' + (u.tipo === 'senha' ? '<i class="fa-solid fa-key"></i> ' : '<i class="fa-brands fa-google"></i> ') + esc(u.usuario) + ' · <span class="perfil">' + (u.perfil === 'ADMIN' ? 'Administrador' : 'Operador') + '</span></small>' +
+        '<small>' + (u.tipo === 'senha' ? (u.semPin ? '⏳ Sem senha definida' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou')) : (u.semPin ? '⏳ Ainda não criou o PIN' : (u.ultimo ? 'Último acesso: ' + esc(u.ultimo) : 'Ainda não entrou'))) + '</small></div>' +
         (u.eu ? '' : '<div><label class="sw"><input type="checkbox" data-uativo' + (u.ativo ? ' checked' : '') + '><span></span></label><div class="sw-rot">' + (u.ativo ? 'Ativo' : 'Bloqueado') + '</div></div>') + '</div>' +
         '<div class="usuario-acoes">' +
         '<button class="btn btn-sec btn-peq" data-uacao="editar"><i class="fa-solid fa-pen"></i> Editar</button>' +
-        (u.eu ? '<button class="btn btn-sec btn-peq" data-uacao="pin"><i class="fa-solid fa-key"></i> Trocar meu PIN</button>' : '<button class="btn btn-sec btn-peq" data-uacao="reset"><i class="fa-solid fa-rotate"></i> Pedir PIN novo</button>') +
+        (u.eu ? '<button class="btn btn-sec btn-peq" data-uacao="pin"><i class="fa-solid fa-key"></i> ' + (u.tipo === 'senha' ? 'Trocar minha senha' : 'Trocar meu PIN') + '</button>'
+          : u.tipo === 'senha' ? '<button class="btn btn-sec btn-peq" data-uacao="novasenha"><i class="fa-solid fa-key"></i> Nova senha</button>'
+          : '<button class="btn btn-sec btn-peq" data-uacao="reset"><i class="fa-solid fa-rotate"></i> Pedir PIN novo</button>') +
         (u.eu ? '' : '<button class="btn btn-perigo btn-peq" data-uacao="excluir"><i class="fa-solid fa-trash"></i> Remover</button>') +
         '</div></div>').join('');
     box.querySelectorAll('[data-u]').forEach(el => {
@@ -951,12 +1061,13 @@ carregarUsuarios = async function () {
         const a = b.dataset.uacao;
         if (a === 'editar') editarUsuario(u);
         if (a === 'pin') minhaConta();
+        if (a === 'novasenha') novaSenhaUsuario_(u);
         if (a === 'reset') {
           if (!await confirmar('Pedir PIN novo para ' + u.nome + '?', 'O PIN atual deixa de valer. No próximo acesso, a pessoa entra com a conta Google dela e cria um PIN novo.', 'Pedir PIN novo')) return;
           ocupado(b, async () => { try { await run('api_redefinirSenha', u.usuario); toast('Pronto. ' + u.nome + ' vai criar um PIN novo no próximo acesso.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
         }
         if (a === 'excluir') {
-          if (!await confirmar('Remover ' + u.nome + ' da equipe?', 'A pessoa perde o acesso ao app e à pasta desta empresa no Google Drive.', 'Remover', true)) return;
+          if (!await confirmar('Remover ' + u.nome + ' da equipe?', u.tipo === 'senha' ? 'A conta de usuário e senha é apagada e a pessoa não consegue mais entrar.' : 'A pessoa perde o acesso ao app e à pasta desta empresa no Google Drive.', 'Remover', true)) return;
           ocupado(b, async () => { try { await run('api_excluirUsuario', u.usuario); toast(u.nome + ' foi removido(a) da equipe.', 'ok'); carregarUsuarios(); } catch (er) { toast(msgErro(er), 'erro'); } });
         }
       });
@@ -968,35 +1079,98 @@ carregarUsuarios = async function () {
         catch (er) { sw.checked = !sw.checked; sw.disabled = false; toast(msgErro(er), 'erro'); }
       };
     });
+    ligarCaixaSenha_();
   } catch (e) { box.innerHTML = '<p class="dica">' + esc(msgErro(e)) + '</p>'; }
 };
 
+function novaSenhaUsuario_(u) {
+  abrirModal('Nova senha para ' + u.nome,
+    '<p class="dica">A senha atual de <b>' + esc(u.usuario) + '</b> deixa de valer. Passe a nova senha para a pessoa; ela pode trocar depois em <b>Minha conta</b>.</p>' +
+    '<div class="grade2"><div><label>Nova senha</label><input type="text" id="nsSenha" autocomplete="off" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label>&nbsp;</label><button class="btn btn-sec" id="nsGerar" style="width:100%"><i class="fa-solid fa-dice"></i> Gerar uma</button></div></div>' +
+    '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="nsCancelar">Cancelar</button><button class="btn btn-prim" id="nsSalvar" style="flex:1"><i class="fa-solid fa-key"></i> Salvar nova senha</button></div>');
+  $('#nsGerar').onclick = () => { $('#nsSenha').value = senhaAleatoria_(); };
+  $('#nsCancelar').onclick = fecharModal;
+  $('#nsSalvar').onclick = e => {
+    const pw = $('#nsSenha').value;
+    if (pw.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    ocupado(e.currentTarget, async () => {
+      try { await run('api_definirSenhaUsuario', u.usuario, pw); fecharModal(); toast('Nova senha de ' + u.nome + ' salva. Passe para a pessoa: ' + pw, 'ok'); carregarUsuarios(); }
+      catch (er) { toast(msgErro(er), 'erro'); }
+    });
+  };
+}
+function senhaAleatoria_() {
+  const L = 'abcdefghjkmnpqrstuvwxyz23456789'; const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return Array.from(a, b => L[b % L.length]).join('');
+}
+
 editarUsuario = function (u) {
   const novo = !u;
-  u = u || { perfil: 'OPERADOR', ativo: true };
+  u = u || { perfil: 'OPERADOR', ativo: true, tipo: '' };
+  const senhaLigada = !!(SENHA_ST && SENHA_ST.ativo);
+  const soSenha = modoSenha_();
+  let tipo = novo ? (soSenha || (senhaLigada && !SENHA_ST.podeMudar) ? 'senha' : (senhaLigada ? 'senha' : 'google')) : u.tipo;
+  const escolhaTipo = novo && senhaLigada && !soSenha;
   abrirModal(novo ? 'Adicionar pessoa à equipe' : 'Editar pessoa',
-    (novo ? '<p class="dica">Informe a <b>conta Google</b> (Gmail) da pessoa. O app compartilha a pasta da empresa com ela e o Google envia um e-mail com o link do app. No primeiro acesso, ela entra com essa conta e cria o próprio PIN.</p>' : '') +
+    (escolhaTipo ? '<label>Como a pessoa vai entrar</label><div class="tipo-acesso">' +
+      '<label><input type="radio" name="uTipo" value="senha"' + (tipo === 'senha' ? ' checked' : '') + '><span><i class="fa-solid fa-key"></i><b>Usuário e senha</b><small>Sem Gmail. Você cria a senha.</small></span></label>' +
+      '<label><input type="radio" name="uTipo" value="google"' + (tipo === 'google' ? ' checked' : '') + '><span><i class="fa-brands fa-google"></i><b>Conta Google</b><small>A pessoa entra com o Gmail dela e um PIN.</small></span></label></div>' : '') +
+    (novo && !senhaLigada && !soSenha ? '<p class="dica">Informe a <b>conta Google</b> (Gmail) da pessoa. O app compartilha a pasta da empresa com ela e o Google envia um e-mail com o link do app. Quer criar contas <b>com usuário e senha</b>, sem Gmail? Ligue o acesso com senha no alto da tela Equipe.</p>' : '') +
     '<label>Nome</label><input id="uNome" value="' + esc(u.nome) + '" placeholder="Ex.: Maria Souza">' +
-    '<label>E-mail Google <span class="obrig">*</span></label><input id="uLogin" type="email" autocapitalize="none" value="' + esc(u.usuario) + '"' + (novo ? '' : ' disabled') + ' placeholder="maria@gmail.com">' +
+    '<div id="uCampoGoogle"><label>E-mail Google <span class="obrig">*</span></label><input id="uLogin" type="email" autocapitalize="none" value="' + esc(u.tipo !== 'senha' ? (u.usuario || '') : '') + '"' + (novo ? '' : ' disabled') + ' placeholder="maria@gmail.com"></div>' +
+    '<div id="uCampoSenha"><label>Usuário (para entrar) <span class="obrig">*</span></label><input id="uLoginS" autocapitalize="none" spellcheck="false" value="' + esc(u.tipo === 'senha' ? u.usuario : '') + '"' + (novo ? '' : ' disabled') + ' placeholder="Ex.: maria.rh">' +
+    (novo ? '<div class="campo-dica">Letras minúsculas, números, ponto ou hífen. Sem espaços nem acentos.</div>' : '') +
+    '<div class="grade2"><div><label>' + (novo ? 'Senha <span class="obrig">*</span>' : 'Nova senha (opcional)') + '</label><input id="uSenha" type="text" autocomplete="off" placeholder="mínimo 6 caracteres"></div>' +
+    '<div><label>&nbsp;</label><button class="btn btn-sec" id="uGerar" style="width:100%" type="button"><i class="fa-solid fa-dice"></i> Gerar uma</button></div></div></div>' +
     '<label>Perfil</label><select id="uPerfil"' + (u.eu ? ' disabled' : '') + '>' +
     '<option value="OPERADOR"' + (u.perfil === 'OPERADOR' ? ' selected' : '') + '>Operador – envia mensagens e cadastra colaboradores</option>' +
-    '<option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador – acesso total</option></select>' +
+    '<option value="ADMIN"' + (u.perfil === 'ADMIN' ? ' selected' : '') + '>Administrador – acesso total, inclusive criar contas</option></select>' +
     (u.eu ? '' : '<div class="switch-linha"><span><b>Ativo</b></span><label class="sw"><input type="checkbox" id="uAtivo"' + (u.ativo ? ' checked' : '') + '><span></span></label></div>') +
     '<div style="display:flex;gap:8px;margin-top:16px"><button class="btn btn-sec" id="uCancelar">Cancelar</button>' +
-    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> ' + (novo ? 'Adicionar e enviar convite' : 'Salvar') + '</button></div>');
+    '<button class="btn btn-prim" id="uSalvar" style="flex:1"><i class="fa-solid fa-floppy-disk"></i> <span id="uSalvarTxt"></span></button></div>');
+  const mostrar = () => {
+    $('#uCampoGoogle').hidden = tipo !== 'google'; $('#uCampoSenha').hidden = tipo !== 'senha';
+    $('#uSalvarTxt').textContent = !novo ? 'Salvar' : tipo === 'senha' ? 'Criar conta' : 'Adicionar e enviar convite';
+  };
+  document.querySelectorAll('[name=uTipo]').forEach(r => r.onchange = () => { tipo = r.value; mostrar(); });
+  mostrar();
+  $('#uGerar').onclick = () => { $('#uSenha').value = senhaAleatoria_(); };
   $('#uCancelar').onclick = fecharModal;
   $('#uSalvar').onclick = e => {
-    const d = { editando: !novo, usuario: $('#uLogin').value.trim().toLowerCase(), nome: $('#uNome').value, perfil: u.eu ? u.perfil : $('#uPerfil').value, ativo: u.eu ? true : $('#uAtivo').checked };
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.usuario)) return toast('Informe um e-mail válido.', 'aviso');
+    const d = { editando: !novo, tipo: tipo, nome: $('#uNome').value, perfil: u.eu ? u.perfil : $('#uPerfil').value, ativo: u.eu ? true : $('#uAtivo').checked };
+    if (tipo === 'senha') {
+      d.usuario = $('#uLoginS').value.trim().toLowerCase(); d.senha = $('#uSenha').value;
+      if (!/^[a-z0-9._-]{3,30}$/.test(d.usuario)) return toast('Usuário: de 3 a 30 letras minúsculas, números, ponto ou hífen, sem espaços.', 'aviso');
+      if (novo && d.senha.length < 6) return toast('A senha precisa ter pelo menos 6 caracteres.', 'aviso');
+      if (!novo && d.senha && d.senha.length < 6) return toast('A nova senha precisa ter pelo menos 6 caracteres.', 'aviso');
+    } else {
+      d.usuario = $('#uLogin').value.trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.usuario)) return toast('Informe um e-mail válido.', 'aviso');
+    }
     ocupado(e.currentTarget, async () => {
       try {
         const r = await run('api_salvarUsuario', d);
-        toast(novo ? (r.aviso || d.usuario + ' foi adicionado(a). O Google enviou o convite por e-mail.') : 'Alterações salvas.', r.aviso ? 'aviso' : 'ok');
         fecharModal(); carregarUsuarios();
+        if (tipo === 'senha' && novo) return contaCriada_(d, r);
+        toast(novo ? (r.aviso || d.usuario + ' foi adicionado(a). O Google enviou o convite por e-mail.') : (d.senha ? 'Alterações e nova senha salvas.' : 'Alterações salvas.'), r.aviso ? 'aviso' : 'ok');
       } catch (er) { toast(msgErro(er), 'erro'); }
     });
   };
 };
+/** Mostra os dados de acesso da conta criada, prontos para passar à pessoa. */
+function contaCriada_(d, r) {
+  const txt = 'Seu acesso ao app Confete:\n' + r.link + '\nCódigo da empresa: ' + r.codigo + '\nUsuário: ' + d.usuario + '\nSenha: ' + d.senha + '\n(troque a senha em Minha conta depois de entrar)';
+  abrirModal('Conta criada ✅',
+    '<p>Passe estes dados para <b>' + esc(d.nome || d.usuario) + '</b>:</p>' +
+    '<div class="dados-acesso"><div><span>Link</span><b>' + esc(r.link) + '</b></div><div><span>Código da empresa</span><b>' + esc(r.codigo) + '</b></div>' +
+    '<div><span>Usuário</span><b>' + esc(d.usuario) + '</b></div><div><span>Senha</span><b>' + esc(d.senha) + '</b></div></div>' +
+    '<p class="campo-dica">Por segurança, o app não mostra esta senha de novo. Se a pessoa esquecer, use <b>Nova senha</b>.</p>' +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn btn-sec" id="ccCopiar"><i class="fa-solid fa-copy"></i> Copiar</button>' +
+    '<button class="btn btn-whats" id="ccWhats" style="flex:1"><i class="fa-brands fa-whatsapp"></i> Enviar pelo WhatsApp</button></div>');
+  $('#ccCopiar').onclick = () => { try { navigator.clipboard.writeText(txt); toast('Dados copiados.', 'ok'); } catch (e) { toast('Não consegui copiar. Selecione e copie à mão.', 'aviso'); } };
+  $('#ccWhats').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+}
 
 /* Ajustes: tira o que não existe na versão online e acrescenta a importação */
 const renderAjustesOriginal = renderAjustes;
@@ -1067,6 +1241,16 @@ boot = async function () {
     });
     return;
   }
+  // Link de entrada da equipe (#equipe=CODIGO): leva direto ao login com usuário e senha
+  const mEq = /#equipe=([A-Za-z0-9]{4,12})/.exec(location.hash);
+  if (mEq) { LS.gravar('codigo', mEq[1].toUpperCase()); history.replaceState(null, '', location.pathname); LS.apagar('senha'); return telaSenha(); }
+  // Sessão de usuário e senha ainda válida neste aparelho: entra direto
+  const ss = LS.ler('senha');
+  if (ss && ss.sessao && ss.exp > Date.now()) {
+    try { SENHA = ss; await retomarSenha_(); return await entrou(); }
+    catch (e) { LS.apagar('senha'); sairSenha_(); return telaSenha(String(e.message).includes('SESSAO_SENHA') ? 'Sua sessão terminou. Entre de novo.' : msgErro(e)); }
+  }
+  if (ss) LS.apagar('senha');
   if (conta && conta.email && emp && emp.id) { G.email = conta.email; G.nome = conta.nome; return telaPin(); }
   if (conta && conta.email && tokenValido()) { G.email = conta.email; return telaEmpresas(); }
   telaInicio();

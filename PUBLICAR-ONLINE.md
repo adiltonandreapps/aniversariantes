@@ -14,6 +14,8 @@ Link do app (depois de publicado): **https://adiltonandreapps.github.io/aniversa
   - as cópias de segurança semanais.
 - **Você, o desenvolvedor, não vê nem guarda os dados de ninguém.** O app só acessa os arquivos que ele mesmo criou ou que a pessoa escolheu (permissão `drive.file` do Google).
 - Cada pessoa da equipe entra com **a própria conta Google + um PIN**. O administrador adiciona a pessoa pelo e-mail em Ajustes → Usuários, e o app compartilha a pasta com ela e o Google envia o convite.
+- Ou, sem Gmail: o administrador liga o **acesso com usuário e senha** (Ajustes → Usuários) e cria as contas. Quem entra assim conversa com o **robô**, que abre os dados da empresa no lugar da pessoa (para isso a pasta da empresa é compartilhada com a sua conta de desenvolvedor). Precisa do robô publicado (`.\publicar.ps1 -Robo`).
+- **Autorização de imagem (LGPD)**: cada cadastro registra se a pessoa autorizou o uso da foto e a divulgação. O termo sai em PDF para imprimir ou é **assinado digitalmente** no aparelho; o PDF assinado fica na pasta "Termos assinados" da empresa. Sem a divulgação autorizada, a pessoa fica fora do grupo automático e dos stories.
 - O cartão 9:16 (3 modelos, feminino/masculino, foto no fundo) é desenhado no próprio navegador.
 
 ### Diferenças para a versão Apps Script
@@ -21,7 +23,7 @@ Link do app (depois de publicado): **https://adiltonandreapps.github.io/aniversa
 |---|---|---|
 | Link | Um só para todas as empresas | Um por empresa |
 | Onde ficam os dados | Drive de cada empresa | Drive da conta que publicou |
-| Entrar | Conta Google + PIN | Usuário + senha |
+| Entrar | Conta Google + PIN, ou usuário + senha (pelo robô) | Usuário + senha |
 | Envio automático diário | Stories da empresa pelo robô; mensagens com 1 toque / "Enviar para todos" | ✅ |
 | Instalar como app no celular | ✅ (PWA) | Atalho na tela inicial |
 
@@ -146,6 +148,7 @@ O app instalado se atualiza sozinho na próxima abertura.
 ## Dúvidas comuns
 - **Os dados de uma empresa aparecem para outra?** Não. Cada empresa tem a sua planilha no próprio Drive, e o app só vê o que a conta logada criou ou escolheu.
 - **E se a pessoa trocar de celular?** Entra com a mesma conta Google e o app acha a empresa sozinho. Depois é só digitar o PIN.
+- **Esqueceu a senha (conta com usuário e senha)?** Um administrador abre Ajustes → Usuários e toca em **Nova senha** na pessoa.
 - **Esqueceu o PIN?** Na tela do PIN, use "Esqueci o PIN": basta confirmar com a conta Google e criar um novo. O administrador também pode pedir um PIN novo para qualquer pessoa.
 - **Envio automático?** Na versão online, o que é automático são os **stories da empresa** (Instagram e status do WhatsApp), feitos pelo robô. As mensagens para cada aniversariante e para o grupo continuam com 1 toque (ou "Enviar para todos" com a API do WhatsApp).
 - **API do WhatsApp (Evolution / Z-API)?** Funciona, mas é chamada direto do navegador: na Evolution API, libere o endereço `https://adiltonandreapps.github.io` (CORS). Se não der, os botões manuais continuam funcionando.

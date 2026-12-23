@@ -13,7 +13,8 @@ Duas formas de usar, com as mesmas telas:
 
 App web (Google Sheets + Apps Script) para o RH enviar mensagens de aniversário com **cartão personalizado com a foto do colaborador e o logo/brasão da empresa**. Serve para **qualquer empresa ou órgão público**.
 
-- **Login com usuário e senha**, com os perfis *Administrador* e *Operador*
+- **Login com usuário e senha**, com os perfis *Administrador* e *Operador*: o administrador cria as contas (RH, diretoria…) em *Minha conta › Gerenciar usuários*
+- **Autorização de uso de imagem (LGPD)** no cadastro, com **termo em PDF** para imprimir ou **assinatura digital** com o dedo (o PDF assinado fica na pasta "Termos assinados")
 - **Cadastro da empresa**: nome, CNPJ, endereço, cidade, contatos, **logo/brasão** e **cores**
 - **Colaboradores com foto**, uma a uma (pelo celular) ou **em lote**
 - Envio por **WhatsApp pessoal**, **grupo**, **Instagram (Direct)** e **Facebook (Messenger)**

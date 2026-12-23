@@ -251,4 +251,41 @@
   /* Ações em cada pessoa do cadastro */
   .linha-acoes { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
   .linha-acoes .btn { padding: 4px 10px; font-size: .72rem; }
+
+/* Autorização de imagem e divulgação */
+.caixa-aut { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 12px; padding: 12px 14px 14px; }
+.sec i.fa-file-signature { color: #7C3AED; margin-right: 4px; }
+.btn-termo { background: #FFF1F2; color: #BE123C; border: 1px solid #FECDD3; }
+.btn-termo:hover { background: #FFE4E6; }
+.caixa-aut .btn-termo { width: 100%; padding: 11px 12px; }
+.pend.pend-nao { background: #FEF2F2; color: #B91C1C; }
+.aviso-linha.aviso-aut { background: #F5F3FF; border-color: #DDD6FE; color: #4C1D95; }
+
+/* Assinatura digital do termo */
+.btn-assinar { width: 100%; margin-top: 10px; background: linear-gradient(135deg, #6D28D9, #DB2777); color: #fff; border: 0; padding: 12px; }
+.pend.pend-ok { background: #ECFDF5; color: #047857; }
+.menu-termo { display: grid; gap: 8px; }
+.menu-termo .opc { display: flex; gap: 12px; align-items: flex-start; text-align: left; background: #fff; border: 1px solid #E4DCF3; border-radius: 12px; padding: 12px; cursor: pointer; font-family: inherit; color: #1F1640; }
+.menu-termo .opc:hover { border-color: #A78BFA; box-shadow: 0 0 0 3px #EDE9FE; }
+.menu-termo .opc > i { width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; display: grid; place-items: center; background: #F3E8FF; color: #7C3AED; }
+.menu-termo .opc span { display: flex; flex-direction: column; gap: 2px; }
+.menu-termo .opc small { color: #6B6485; font-size: .74rem; line-height: 1.35; }
+.termo-ler { background: #F8F6FD; border: 1px solid #E6DFF5; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: .82rem; }
+.termo-ler summary { cursor: pointer; font-weight: 700; color: #4C1D95; }
+.termo-ler ul { padding-left: 18px; margin: 6px 0 2px; }
+.esc-aut { border: 1px solid #E6DFF5; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.esc-aut b { display: block; font-size: .9rem; }
+.esc-aut small { color: #6B6485; font-size: .74rem; }
+.esc-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.esc-opcoes label { margin: 0; cursor: pointer; }
+.esc-opcoes input { position: absolute; opacity: 0; pointer-events: none; }
+.esc-opcoes span { display: block; text-align: center; border: 1px solid #DDD6FE; border-radius: 10px; padding: 9px 6px; font-weight: 700; font-size: .85rem; background: #fff; }
+.esc-opcoes input[value=SIM]:checked + span { background: #ECFDF5; border-color: #10B981; color: #047857; box-shadow: 0 0 0 3px #D1FAE5; }
+.esc-opcoes input[value=NAO]:checked + span { background: #FEF2F2; border-color: #EF4444; color: #B91C1C; box-shadow: 0 0 0 3px #FEE2E2; }
+.pad-ass { position: relative; border: 2px dashed #C4B5FD; border-radius: 12px; background: #fff; overflow: hidden; }
+.pad-ass canvas { display: block; width: 100%; height: 160px; touch-action: none; cursor: crosshair; }
+.pad-ass .pad-linha { position: absolute; left: 16px; right: 16px; bottom: 34px; border-bottom: 1px solid #CBD5E1; pointer-events: none; }
+.pad-ass button { position: absolute; top: 6px; right: 6px; }
+.chk-li { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-weight: 600; font-size: .85rem; cursor: pointer; }
+.chk-li input { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
 </style>
